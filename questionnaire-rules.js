@@ -114,6 +114,7 @@ const questionnaireBindings = {
   },
   12: {
     ddlPresentOccupation: ['11.1', 'occupation'], tbxEmpSchName: '11.2',
+    tbxExplainOtherPresentOccupation: ['11.1', 'occupation-explanation'],
     tbxEmpSchAddr1: [['11.3.2', '11.3.1'], 'street-address'],
     tbxEmpSchAddr2: '11.3.3', tbxEmpSchCity: '11.3.4', tbxWORK_EDUC_ADDR_STATE: '11.3.5',
     tbxWORK_EDUC_ADDR_POSTAL_CD: '11.3.6', ddlEmpSchCountry: ['11.3.7', 'country'],
@@ -140,7 +141,7 @@ const questionnaireBindings = {
     'dtlPrevEduc/ctl00/tbxEDUC_INST_ADDR_STATE': '13.2.4',
     'dtlPrevEduc/ctl00/tbxEDUC_INST_POSTAL_CD': '13.2.5',
     'dtlPrevEduc/ctl00/ddlSchoolCountry': ['13.2.6', 'country'],
-    'dtlPrevEduc/ctl00/tbxSchoolCourseOfStudy': '13.3',
+    'dtlPrevEduc/ctl00/tbxSchoolCourseOfStudy': ['13.3', 'course-of-study'],
     'dtlPrevEduc/ctl00/SchoolFrom:date': '13.4', 'dtlPrevEduc/ctl00/SchoolTo:date': '13.5',
   },
   14: {
@@ -411,11 +412,32 @@ const questionnaireChoices = {
     пенсильвания: 'PENNSYLVANIA', юта: 'UTAH', индиана: 'INDIANA',
   },
   occupation: {
-    образование: 'ED', юриспруденция: 'LP', студент: 'S', студентка: 'S', бизнес: 'B',
-    'не трудоустроен': 'N', 'не трудоустроена': 'N', безработный: 'N', безработная: 'N',
-    пенсионер: 'RT', пенсионерка: 'RT', медицина: 'MH', домохозяйка: 'H',
+    образование: 'ED', учитель: 'ED', преподаватель: 'ED', юриспруденция: 'LP', юрист: 'LP', адвокат: 'LP',
+    студент: 'S', студентка: 'S', учащийся: 'S', учащаяся: 'S', школьник: 'S', школьница: 'S',
+    бизнес: 'B', предприниматель: 'B', предпринимательница: 'B', 'индивидуальный предприниматель': 'B', ип: 'B',
+    'не работаю': 'N', 'не работает': 'N', 'не трудоустроен': 'N', 'не трудоустроена': 'N',
+    безработный: 'N', безработная: 'N', 'временно не работаю': 'N',
+    пенсионер: 'RT', пенсионерка: 'RT', 'на пенсии': 'RT', медицина: 'MH', врач: 'MH', доктор: 'MH',
+    медсестра: 'MH', медбрат: 'MH', хирург: 'MH', терапевт: 'MH', стоматолог: 'MH',
+    домохозяйка: 'H', домохозяин: 'H', инженер: 'EN', программирование: 'CS', программист: 'CS',
   },
 };
+
+function occupationChoice(value, field) {
+  const key = questionnaireKeyText(value).replace(/[.!]+$/u, '').trim();
+  return ownChoice(questionnaireChoices.occupation, key)
+    ?? field.options?.find(({ label }) => questionnaireKeyText(label) === key)?.value
+    ?? (/^врач[-–][а-яё]+$/iu.test(key) ? 'MH' : 'O');
+}
+
+const incomeCurrency = /(?:₽|\$|€|₸|руб(?:\.|лей|ля)?|тенге|доллар(?:ов|а)?|евро|RUB|USD|EUR|KZT|AED|GBP)/iu;
+function monthlyIncomeAmount(value) {
+  const amount = value.trim().replace(/\s*(?:в месяц|\/\s*мес\.?|per month|monthly)$/iu, '').trim();
+  const currency = amount.match(incomeCurrency);
+  const digits = currency ? amount.replace(currency[0], '').trim() : amount;
+  return /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)$/u.test(digits) ? digits.replace(/\s/gu, '') : '';
+}
+
 function questionnaireAnswerPart(raw, mode, partial) {
   if (!mode?.startsWith('date-') || emptyQuestionnaireAnswer(raw)) return raw;
   const date = String(raw).trim();
@@ -513,7 +535,12 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   if (mode?.startsWith('list-')) return ceacListValue(value, mode, part, field);
   if (mode === 'has-countries') return ceacNo(value) ? 'N' : ceacListItems(value, 'list-country').length ? 'Y' : '';
   if (mode === 'sevis') return value.replace(/\s+/g, '').toUpperCase();
-  if (mode === 'monthly-income') return /^[\d \u00a0\u202f]+$/.test(value) ? value.replace(/\s/gu, '') : value;
+  if (mode === 'occupation') return occupationChoice(value, field);
+  if (mode === 'occupation-explanation') {
+    return ceacEmpty(value) || occupationChoice(value, {}) === 'N' || /^(?:другое|other)$/i.test(key) ? '' : value;
+  }
+  if (mode === 'monthly-income') return monthlyIncomeAmount(value);
+  if (mode === 'course-of-study' && /^(?:общее среднее образование|среднее общее образование|среднее образование|secondary general education|general secondary education)$/i.test(key)) return 'ACADEMIC';
   if (mode === 'always-no') return 'N';
   if (mode === 'specific-travel') {
     if (!key || /выберите|select/.test(key)) return '';
@@ -2115,7 +2142,7 @@ function questionnaireTextValue(field, binding, source, state) {
   if (saved?.revision === revision && saved.source === source && saved.text) {
     return { value: normalizeCeacText(saved.text, streetLine, province), operation: 'translation' };
   }
-  return { value: '', pendingTranslation: { key, source, revision } };
+  return { value: binding?.mode === 'occupation-explanation' ? source : '', pendingTranslation: { key, source, revision } };
 }
 
 

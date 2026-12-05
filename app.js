@@ -1,6 +1,7 @@
 import { extractI20Text } from './i20-text.js';
 import { i20Tables } from './i20-table.js';
 import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from './ceac-visibility.js';
+import { reviewQuestionnaire } from './questionnaire-review.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
@@ -21,7 +22,6 @@ const openSections = new Set();
 let i20Record;
 let i20Request;
 let i20Message = '';
-let fieldComments = {};
 const fieldUndo = [];
 let typingField;
 
@@ -204,24 +204,6 @@ function rowComments(items, match) {
   return comments;
 }
 
-function crossFieldComments(contexts) {
-  const comments = {};
-  const add = (control, text) => {
-    if (!text) return;
-    (comments[control] ??= []).push(text);
-  };
-  const value = (rank, control) => String(contexts.get(rank)?.get(control) || '').trim();
-  const nationalId = value(2, 'tbxAPP_NATIONAL_ID');
-  const passport = value(7, 'tbxPPT_NUM');
-  if (!nationalId) add('tbxAPP_NATIONAL_ID', 'National Identification Number не заполнен.');
-  else if (passport && ceacAlnumText(nationalId) === ceacAlnumText(passport)) {
-    add('tbxAPP_NATIONAL_ID', 'Совпадает с номером паспорта.');
-    add('tbxPPT_NUM', 'Совпадает с National Identification Number.');
-  }
-  add('tbxSpouseSurname', ceacSpouseSurnameComment(value(10, 'tbxSpouseSurname'), value(1, 'tbxAPP_SURNAME')));
-  return comments;
-}
-
 function fieldRow(items, rank, titleText, isDate = false) {
   const { field, match, key } = items[0];
   const row = document.createElement('tr');
@@ -272,7 +254,7 @@ function fieldRow(items, rank, titleText, isDate = false) {
   }
   outputCell.append(output);
   for (const item of items) {
-    if (item.inactive || !item.translation || item.value || item.manual) continue;
+    if (item.inactive || !item.translation || item.manual) continue;
     const translation = document.createElement('div');
     translation.className = 'translation-status';
     showMapTranslation(translation, item.translation, adjustments, scheduleRender);
@@ -289,7 +271,7 @@ function fieldRow(items, rank, titleText, isDate = false) {
     note.title = i20Title;
     commentCell.append(note);
   }
-  for (const note of [...(fieldComments[control] || []), ...rowComments(items, match)]) {
+  for (const note of inactive ? [] : rowComments(items, match)) {
     const line = document.createElement('div');
     line.textContent = note;
     commentCell.append(line);
@@ -418,17 +400,16 @@ function showQuestionnaire() {
     visa: choices.visa, travelPlans: trip.get('rblSpecificTravel'),
   });
   const commentContexts = new Map();
-  for (const rank of [1, 2, 7, 10]) {
-    const group = groups.get(rank);
-    if (!group) continue;
-    commentContexts.set(rank, { ...ceacRuleContext(rank, group.fields, state, questionnaireEntries, history), ...choices });
-  }
-  fieldComments = crossFieldComments(commentContexts);
+  const commentRows = new Map();
+  const commentCells = new Map();
   let totalRows = 0;
   let visibleRows = 0;
   let filledRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
     const context = { ...ceacRuleContext(rank, fields, state, questionnaireEntries, history), ...choices };
+    const activeItems = new Map();
+    commentRows.set(rank, activeItems);
+    commentContexts.set(rank, context);
     const ordered = [...fields].map(([control, field]) => [control, field, ceacFieldLayout(field, rank)])
       .sort(([, left, a], [, right, b]) =>
         (a?.order ?? Number.MAX_SAFE_INTEGER) - (b?.order ?? Number.MAX_SAFE_INTEGER)
@@ -490,6 +471,11 @@ function showQuestionnaire() {
       if (active.some((part) => part.value)) filledRows++;
       if (!showAll && !active.length) continue;
       const row = item.parts ? dateRow(item.parts, rank) : fieldRow([item], rank);
+      for (const part of active) {
+        const control = questionnaireControl(part.field);
+        activeItems.set(control, part);
+        commentCells.set(rank + '|' + control, row.lastElementChild);
+      }
       if (item.match?.binding.mode === 'list-country') {
         if (countrySource?.inactive === item.inactive) {
           countrySource.cell.rowSpan++;
@@ -502,6 +488,13 @@ function showQuestionnaire() {
     const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
     sections.append(section);
   }
+  reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message) => {
+    const cell = commentCells.get(rank + '|' + control);
+    if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
+    const line = document.createElement('div');
+    line.textContent = message;
+    cell.append(line);
+  });
   renderedQuestionnaire ||= sections.childElementCount > 0;
   showAllButton.hidden = !totalRows;
   showAllButton.textContent = showAll ? 'Скрыть неактуальные поля' : 'Показать все поля';

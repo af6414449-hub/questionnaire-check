@@ -1,0 +1,238 @@
+// Проверки правого столбца. Даты и сравнения используют активные значения DS-160.
+export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, add) {
+  const at = (rank, key) => rows.get(rank)?.get(key)?.value?.trim() || '';
+  const source = (ref) => sourceQuestionnaireAnswer(state, ref, entries);
+  const mark = (id, _label, message) => {
+    if (!id) return;
+    const [rank, control] = id.split('|');
+    add(Number(rank), control, message);
+  };
+  const reviewContexts = new Map([...contexts].map(([rank, context]) => [
+    rank, { ...context, get: (control) => at(rank, control) },
+  ]));
+  const activeFields = new Map([...rows].map(([rank, items]) => [
+    rank, new Map([...items].map(([control, item]) => [control, item.field])),
+  ]));
+  reviewCeacConflicts(activeFields, reviewContexts, mark, (label, message, _refs, id) => mark(id, label, message), source);
+
+  for (const [rank, items] of rows) {
+    for (const [control, item] of items) {
+      const { field, match, rule, value } = item;
+      const raw = match.entries.map((entry) => entry.raw ?? entry.answer).filter(Boolean);
+      const exception = ceacExceptionControl(control, rule);
+      const exempt = exception && raw.some(questionnaireOptionalPhone(control) ? questionnaireNoPhone : ceacNA);
+      const validScope = !rule?.when || rule.when(contexts.get(rank), control) === true;
+      if (ceacDateSourceProblem(match, state, field) && !item.manual && !exempt) {
+        add(rank, control, 'Сверьте дату в опроснике. Ожидается действительная календарная дата.');
+      } else if (rule?.required && validScope && !exempt && !value && !item.translation && !item.i20
+          && !['tbxCURR_MONTHLY_SALARY', 'tbxExplainOtherPresentOccupation', 'tbxPREV_VISA_REFUSED_EXPL', 'ddlPayerRelationship'].includes(control)) {
+        add(rank, control, exception
+          ? 'Уточните значение или подтвердите, что поле не применимо либо данные неизвестны.'
+          : 'Уточните значение для этого поля.');
+      }
+      if (exempt) continue;
+      const problem = ceacValueProblem(field, control, value);
+      if (problem) add(rank, control, problem);
+      if (/email/i.test(control) && value && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/u.test(value)) {
+        add(rank, control, 'Проверьте формат email.');
+      }
+      if (/(?:TEL|phone|tbxAddPhoneInfo)$/i.test(control) && !['phone', 'list-phone'].includes(match.binding.mode)) {
+        add(rank, control, ceacPhoneComment(value));
+      }
+      if (/\/tbxSocialMediaIdent$/.test(control) && !value && raw.some((answer) => !ceacEmpty(answer) && !ceacNo(answer) && !ceacNA(answer))) {
+        add(rank, control, 'Уточните адрес страницы профиля и платформу.');
+      }
+    }
+  }
+
+  const occupation = at(12, 'ddlPresentOccupation');
+  const occupationSource = source('11.1');
+  if (occupation === 'O' && !at(12, 'tbxExplainOtherPresentOccupation')) {
+    add(12, 'tbxExplainOtherPresentOccupation', 'Уточните у клиента фактический род деятельности и профессию.');
+  } else if (occupation === 'O' && !ceacEmpty(occupationSource)) {
+    add(12, 'ddlPresentOccupation', 'Сверьте категорию и пояснение по описанию деятельности клиента.');
+  } else if (occupation === 'N' && !at(12, 'tbxExplainOtherPresentOccupation')) {
+    add(12, 'tbxExplainOtherPresentOccupation', 'Уточните, чем заявитель занимается в период без работы.');
+  }
+  if (ceacCyrillic.test(at(12, 'tbxExplainOtherPresentOccupation'))) {
+    add(12, 'tbxExplainOtherPresentOccupation', 'Проверьте английский перевод пояснения перед переносом в DS-160.');
+  }
+  const employer = at(12, 'tbxEmpSchName');
+  if (occupationSource && employer && questionnaireKeyText(occupationSource) === questionnaireKeyText(source('11.2'))) {
+    add(12, 'ddlPresentOccupation', 'В ответе указано название работодателя. Уточните должность и статус занятости.');
+  }
+  for (const [rank, control, item] of [
+    [12, 'tbxDescribeDuties', rows.get(12)?.get('tbxDescribeDuties')],
+    ...[...(rows.get(13) ?? [])].filter(([key]) => /\/tbDescribeDuties$/.test(key))
+      .map(([key, data]) => [13, key, data]),
+  ]) {
+    const text = item?.value || item?.match.entries[0]?.raw;
+    if (text && !ceacEmpty(text) && (text.match(/\p{L}+/gu)?.length ?? 0) < 4) {
+      add(rank, control, 'Описание короткое. Уточните фактические задачи и обязанности.');
+    }
+  }
+  const salary = source('11.6');
+  if (rows.get(12)?.has('tbxCURR_MONTHLY_SALARY') && !ceacNA(salary)) {
+    if (/\b(?:annual|yearly)\b|(?:в год|годов|\/\s*год)/iu.test(salary)) {
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Указан годовой доход. Уточните месячную сумму в местной валюте.');
+    } else if (!ceacEmpty(salary) && !monthlyIncomeAmount(salary)) {
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните одну месячную сумму и валюту. В поле DS-160 нужна сумма цифрами.');
+    } else if (!at(12, 'tbxCURR_MONTHLY_SALARY')) {
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните месячный доход и валюту либо применимость поля.');
+    } else if (!incomeCurrency.test(salary)) {
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Подтвердите, что сумма указана в местной валюте за месяц.');
+    }
+  }
+
+  const payer = at(3, 'ddlWhoIsPaying');
+  if (payer === 'O' && !at(3, 'ddlPayerRelationship')) {
+    add(3, 'ddlPayerRelationship', 'Уточните, кем плательщик приходится заявителю.');
+  }
+  if (at(5, 'rblPREV_VISA_REFUSED_IND') === 'Y' && !at(5, 'tbxPREV_VISA_REFUSED_EXPL')) {
+    add(5, 'tbxPREV_VISA_REFUSED_EXPL', 'Уточните дату, страну и категорию визы либо обстоятельства отказа во въезде.');
+  }
+  const socialDeclaration = source('5.7');
+  if (!ceacEmpty(socialDeclaration) && !ceacNo(socialDeclaration) && !ceacNA(socialDeclaration)
+      && !at(6, 'dtlSocial/ctl00/tbxSocialMediaIdent')) {
+    add(6, 'dtlSocial/ctl00/ddlSocialMedia', 'В опроснике указаны соцсети. Уточните профили и ссылки.');
+  } else if (ceacNo(socialDeclaration) && at(6, 'dtlSocial/ctl00/tbxSocialMediaIdent')) {
+    add(6, 'dtlSocial/ctl00/ddlSocialMedia', 'В опроснике одновременно указано отсутствие соцсетей и есть ссылка. Сверьте ответ.');
+  }
+  if (at(2, 'rblPermResOtherCntryInd') === 'Y' && /(?:^|\W)ВНЖ(?:$|\W)|временн/iu.test(source('2.4.1'))) {
+    add(2, 'rblPermResOtherCntryInd', 'Уточните, является ли разрешение на проживание постоянным.');
+  }
+  const nationality = at(2, 'ddlAPP_NATL');
+  const residence = at(6, 'ddlCountry');
+  if (nationality && residence && nationality !== residence && at(2, 'rblPermResOtherCntryInd') === 'N') {
+    add(6, 'ddlCountry', 'Страна проживания отличается от гражданства. Сверьте адрес и статус проживания.');
+  }
+  const passport = at(7, 'tbxPPT_NUM');
+  const nationalId = at(2, 'tbxAPP_NATIONAL_ID');
+  if (passport && nationalId && ceacAlnumText(nationalId) === ceacAlnumText(passport)) {
+    add(2, 'tbxAPP_NATIONAL_ID', 'Совпадает с номером паспорта.');
+    add(7, 'tbxPPT_NUM', 'Совпадает с National Identification Number.');
+  }
+  add(10, 'tbxSpouseSurname', ceacSpouseSurnameComment(at(10, 'tbxSpouseSurname'), at(1, 'tbxAPP_SURNAME')));
+
+  reviewPeriods(rows, at, i20Match, add);
+  reviewContacts(rows, at, add);
+}
+
+function reviewPeriods(rows, at, i20Match, add) {
+  const dates = new Map();
+  for (const [rank, items] of rows) {
+    for (const [control, { match, rule, value }] of items) {
+      const { dateKey, mode } = match.binding;
+      const datePart = match.binding.datePart ?? (mode?.startsWith('date-') ? mode.slice(5) : '');
+      if (!dateKey || !datePart) continue;
+      const key = rank + '|' + dateKey.replace(/_DTE:date$/, ':date');
+      if (!dates.has(key)) dates.set(key, { control, required: rule?.date ?? fullCeacDate });
+      dates.get(key)[datePart] = value;
+    }
+  }
+  for (const [key, date] of dates) {
+    const { year, month, day } = date;
+    if (!(year && month && day)) continue;
+    const numericMonth = /^\d+$/.test(month) ? Number(month) : i20Months.indexOf(month.toUpperCase()) + 1;
+    date.timestamp = calendarDateKey(+year, numericMonth, +day) ? Date.UTC(+year, numericMonth - 1, +day) : undefined;
+    if (date.timestamp != null) continue;
+    add(Number(key.split('|')[0]), date.control, 'Проверьте день, месяц и год. Такой календарной даты нет.');
+  }
+  const period = (rank, stem) => {
+    const date = dates.get(rank + '|' + stem + ':date');
+    if (!date?.year) return null;
+    if (date.timestamp != null) return { date, earliest: date.timestamp, latest: date.timestamp };
+    if (date.day || date.required.includes('day') || date.required.includes('month') && !date.month) return null;
+    const month = Number(date.month) || i20Months.indexOf(date.month?.toUpperCase()) + 1;
+    const year = Number(date.year);
+    if (!calendarDateKey(year, month || 1, 1)) return null;
+    return { date, earliest: Date.UTC(year, month ? month - 1 : 0, 1), latest: Date.UTC(year, month || 12, 0) };
+  };
+  const compare = (rank, first, second, message, sameDayInvalid = false) => {
+    const start = period(rank, first);
+    const end = period(rank, second);
+    if (start && end && (sameDayInvalid ? start.earliest >= end.latest : start.earliest > end.latest)) {
+      add(rank, end.date.control, message);
+    }
+    return { start, end };
+  };
+  const passport = compare(7, 'PPT_ISSUED', 'PPT_EXPIRE', 'Дата окончания должна быть позже даты выдачи.', true);
+  const today = new Date();
+  const todayKey = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  if (passport.end && passport.end.latest < todayKey) {
+    add(7, passport.end.date.control, 'По указанной дате паспорт просрочен. Сверьте документ.');
+  }
+  compare(3, 'ARRIVAL_US', 'DEPARTURE_US', 'Дата выезда раньше даты въезда.');
+
+  for (const [prefix, startStem, endStem, label] of [
+    ['dtlPrevEmpl', 'EmpDateFrom', 'EmpDateTo', 'работы'],
+    ['dtlPrevEduc', 'SchoolFrom', 'SchoolTo', 'учёбы'],
+  ]) {
+    const periods = [];
+    for (const key of dates.keys()) {
+      if (!key.startsWith('13|' + prefix + '/') || !key.endsWith('/' + endStem + ':date')) continue;
+      const base = key.slice(3, -endStem.length - ':date'.length);
+      const { start, end } = compare(13, base + startStem, base + endStem, 'Окончание ' + label + ' раньше начала.');
+      if (start && end && start.earliest <= end.latest) periods.push({ start, end });
+    }
+    periods.sort((a, b) => a.start.earliest - b.start.earliest);
+    if (prefix === 'dtlPrevEmpl') {
+      const current = period(12, 'EmpDateFrom');
+      if (current) periods.push({ start: current, current: true });
+    }
+    let previous;
+    for (const entry of periods) {
+      const rank = entry.current ? 12 : 13;
+      if (previous && entry.start.latest < previous.end.earliest) {
+        add(rank, entry.start.date.control, 'Периоды ' + label + ' пересекаются. Сверьте даты или подтвердите параллельную деятельность.');
+      } else if (previous && prefix === 'dtlPrevEmpl' && entry.start.earliest - previous.end.latest > 183 * 86400000) {
+        add(rank, entry.start.date.control, 'Между работами больше полугода. Уточните деятельность в этот период.');
+      }
+      if (entry.end && (!previous || entry.end.latest > previous.end.latest)) previous = entry;
+    }
+  }
+  for (const key of dates.keys()) {
+    if (!/^11\|DListSpouse\/ctl\d+\/DomEnd:date$/.test(key)) continue;
+    const base = key.replace(/^11\||DomEnd:date$/g, '');
+    compare(11, base + 'Dom', base + 'DomEnd', 'Дата окончания брака раньше даты его заключения.');
+  }
+  const arrival = period(3, 'TRAVEL');
+  const i20 = i20Match?.page?.values;
+  if (!arrival || !i20 || !rows.get(3)?.get('ddlTRAVEL_DTEDay')?.i20?.documentDates) return;
+  const earliest = i20CalendarDate(i20.get('EARLIEST ADMISSION DATE'), true);
+  const latest = [
+    i20.get('START OF CLASSES'), i20.get('PROGRAM START/END DATE')?.split(/\s+[-–—]\s+/u)[0],
+  ].map((text) => i20CalendarDate(text, true)).filter((date) => date != null);
+  if (earliest != null && latest.length && earliest <= Math.min(...latest)
+      && (arrival.latest < earliest || arrival.earliest > Math.min(...latest))) {
+    add(3, arrival.date.control, 'Планируемая дата выходит за окно по датам I-20. Сверьте её с клиентом.');
+  }
+}
+
+function reviewContacts(rows, at, add) {
+  const workPhones = new Map();
+  for (const [rank, control, name] of [
+    [12, 'tbxWORK_EDUC_TEL', 'tbxEmpSchName'],
+    ...[...(rows.get(13)?.keys() ?? [])].filter((key) => /\/tbEmployerPhone$/.test(key))
+      .map((key) => [13, key, key.replace(/tbEmployerPhone$/, 'tbEmployerName')]),
+  ]) {
+    const phone = at(rank, control).replace(/\D/g, '');
+    const employer = questionnaireKeyText(at(rank, name));
+    if (!phone || !employer) continue;
+    if (workPhones.has(phone) && workPhones.get(phone) !== employer) {
+      add(rank, control, 'Такой же телефон указан у другого работодателя. Проверьте.');
+    }
+    workPhones.set(phone, employer);
+  }
+  const seenAddresses = new Set();
+  for (const control of rows.get(15)?.keys() ?? []) {
+    if (!/\/tbxADD_POC_ADDR_LN1$/.test(control)) continue;
+    const prefix = control.replace(/tbxADD_POC_ADDR_LN1$/, '');
+    const street = at(15, control);
+    const city = at(15, prefix + 'tbxADD_POC_ADDR_CITY');
+    if (!street || !city) continue;
+    const key = questionnaireKeyText([street, city, at(15, prefix + 'ddlADD_POC_ADDR_CTRY')].join('|'));
+    if (seenAddresses.has(key)) add(15, control, 'У двух дополнительных контактов одинаковый адрес. Сверьте данные.');
+    seenAddresses.add(key);
+  }
+}
