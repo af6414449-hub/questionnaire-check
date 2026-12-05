@@ -1,0 +1,59 @@
+// Дополнительные зависимости из снимков CEAC. Остальные условия берутся из карты полей.
+const additionalVisibility = {
+  1: [
+    [/^tbxAPP_TelecodeGIVEN_NAME$/, ceacWhen('rblTelecodeQuestion')],
+    [/^tbxOtherMaritalStatus$/, ceacWhen('ddlAPP_MARITAL_STATUS', 'O')],
+  ],
+  2: [
+    [/^dtlOTHER_NATL\/ctl\d+\/rblOTHER_PPT_IND$/, ceacAll(ceacWhen('rblAPP_OTH_NATL_IND'), ceacRepeat())],
+    [/^dtlOthPermResCntry\//, ceacAll(ceacWhen('rblPermResOtherCntryInd'), ceacRepeat())],
+  ],
+  3: [
+    [/^rblPayerAddrSameAsInd$/, personPayer],
+  ],
+  5: [
+    [/^rblPREV_VISA_(?:SAME_TYPE|SAME_CNTRY|TEN_PRINT|LOST|CANCELLED)_IND$/, previousVisa],
+  ],
+  7: [
+    [/^dtlLostPPT\//, ceacAll(ceacWhen('rblLOST_PPT_IND'), ceacRepeat())],
+  ],
+  10: [
+    [/./, ({ marital }) => {
+      if (marital === 'MARRIED') return true;
+      if (['DIVORCED', 'SINGLE', 'WIDOWED'].includes(marital)) return false;
+      return undefined;
+    }],
+  ],
+  12: [
+    [/^tbxCURR_MONTHLY_SALARY$/, activeOccupation],
+  ],
+  13: [
+    [/^dtlPrevEmpl\//, historyVisibility('rblPreviouslyEmployed', previousWork)],
+    [/^dtlPrevEduc\//, historyVisibility('rblOtherEduc', previousSchool)],
+  ],
+};
+
+function historyVisibility(controller, hasRecord) {
+  return (context, control) => {
+    const answer = context.get(controller);
+    if (answer === 'N') return false;
+    if (hasRecord(context, control)) return true;
+    return answer === 'Y' ? ceacRepeat()(context, control) : undefined;
+  };
+}
+
+export function ceacVisibilityRule(rank, control, requirement) {
+  return additionalVisibility[rank]?.find(([pattern]) => pattern.test(control))?.[1] ?? requirement?.when;
+}
+
+export function ceacSectionChoices(personal, fields, trip) {
+  const maritalCode = personal.get('ddlAPP_MARITAL_STATUS');
+  const marital = fields?.get('ddlAPP_MARITAL_STATUS')?.options.find((option) => option.value === maritalCode)?.label || personal.marital;
+  const visaClass = trip.get(i20TripPrefix + 'ddlPurposeOfTrip');
+  const visaType = trip.get(i20TripPrefix + 'ddlOtherPurpose');
+  const visa = questionnaireVisaKind(visaType) || trip.visa;
+  if (!visaClass || visa.startsWith(visaClass)) return { marital, visa };
+  return { marital, visa: visaClass === 'F' ? '' : visaClass };
+}
+
+export const visibilityControllers = new Set(['rblPreviouslyEmployed', 'rblOtherEduc', 'rblAddSocial']);

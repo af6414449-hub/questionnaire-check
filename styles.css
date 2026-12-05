@@ -56,6 +56,10 @@ table { width: 100%; min-width: 710px; table-layout: fixed; border-collapse: col
 th, td { padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 th { background: #eaf1f3; font-size: 13px; }
 tr + tr td { border-top: 1px solid #e0e8ec; }
+tr.is-inactive td { background: #e9edef; color: #53636b; }
+tr.is-inactive .edit :is(input, select, textarea) { background: #f0f2f3; color: #53636b; border-color: #c3ced4; }
+tr.is-inactive .edit :disabled { opacity: 1; cursor: default; }
+.visibility-legend { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
 th + th, td + td { border-left: 1px solid #e0e8ec; }
 th:nth-child(1) { width: 29%; }
 th:nth-child(2) { width: 24%; }

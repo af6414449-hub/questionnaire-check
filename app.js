@@ -1,5 +1,6 @@
 import { extractI20Text } from './i20-text.js';
 import { i20Tables } from './i20-table.js';
+import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from './ceac-visibility.js';
 
 const sourceInput = document.getElementById('source');
 const fileInput = document.getElementById('file');
@@ -100,6 +101,11 @@ function ceacEditor(item, part, title) {
 function fieldRow(items, rank, titleText, isDate = false) {
   const { field, match, key } = items[0];
   const row = document.createElement('tr');
+  const inactive = items.every((item) => item.inactive);
+  if (inactive) {
+    row.className = 'is-inactive';
+    row.title = 'Скрыто в DS-160 при выбранных ответах';
+  }
   const control = questionnaireControl(field);
   row.dataset.fieldId = field.id;
   row.dataset.control = control;
@@ -136,17 +142,18 @@ function fieldRow(items, rank, titleText, isDate = false) {
   for (const item of items) {
     const part = isDate ? parts[item.match.binding.datePart || item.match.binding.mode.slice(5)] : '';
     const input = ceacEditor(item, part, title.textContent);
+    input.disabled = Boolean(item.inactive);
     if (part && input.tagName === 'INPUT') input.placeholder = part;
     output.append(input);
   }
   outputCell.append(output);
-  if (items.some((item) => item.fromI20)) {
+  if (items.some((item) => !item.inactive && item.fromI20)) {
     const note = document.createElement('span');
     note.className = 'i20-value';
     note.textContent = ['I-20', items.find((item) => item.fromI20 && item.i20?.note)?.i20.note].filter(Boolean).join(' · ');
     outputCell.append(note);
   }
-  const alternatives = items.filter((item) => item.i20 && item.value !== item.i20.value);
+  const alternatives = items.filter((item) => !item.inactive && item.i20 && item.value !== item.i20.value);
   if (alternatives.length) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -160,7 +167,7 @@ function fieldRow(items, rank, titleText, isDate = false) {
     outputCell.append(button);
   }
   for (const item of items) {
-    if (!item.translation || item.value || item.manual) continue;
+    if (item.inactive || !item.translation || item.value || item.manual) continue;
     const translation = document.createElement('div');
     translation.className = 'translation-status';
     showMapTranslation(translation, item.translation, adjustments, scheduleRender);
@@ -278,14 +285,17 @@ function showQuestionnaire() {
   const i20Match = i20ApplicantMatch(i20Record, state, questionnaireEntries);
   updateI20Status(i20Match);
   const trip = ceacRuleContext(3, groups.get(3)?.fields || new Map(), state, questionnaireEntries);
+  const personal = groups.get(1)?.fields;
+  const choices = ceacSectionChoices(ceacRuleContext(1, personal || new Map(), state, questionnaireEntries), personal, trip);
   const i20Hints = i20HintValues(i20Match, state, questionnaireEntries, {
-    visa: trip.visa, travelPlans: trip.get('rblSpecificTravel'),
+    visa: choices.visa, travelPlans: trip.get('rblSpecificTravel'),
     stayCount: trip.get('tbxTRAVEL_LOS'), stayUnit: trip.get('ddlTRAVEL_LOS_CD'),
   });
   let totalRows = 0;
+  let visibleRows = 0;
   let filledRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
-    const context = ceacRuleContext(rank, fields, state, undefined, history);
+    const context = { ...ceacRuleContext(rank, fields, state, questionnaireEntries, history), ...choices };
     const ordered = [...fields].sort(([, left], [, right]) => {
       const order = (field) => ceacFieldLayout(field, rank)?.order ?? Number.MAX_SAFE_INTEGER;
       return order(left) - order(right) || (left.order ?? 0) - (right.order ?? 0);
@@ -296,10 +306,13 @@ function showQuestionnaire() {
     for (const [control, field] of ordered) {
       if (field.type === 'checkbox') continue;
       const i20 = i20HintForField(i20Hints, rank, field);
-      const match = questionnaireMatch(field, history, questionnaireEntries) || { binding: { manual: true }, entries: [] };
-      if (match.binding.manual && !i20) continue;
+      const sourceMatch = questionnaireMatch(field, history, questionnaireEntries);
+      const match = sourceMatch && !sourceMatch.binding.manual ? sourceMatch : { binding: { manual: true }, entries: [] };
       const rule = ceacRule(rank, control);
-      if (rule?.when?.(context, control) === false) continue;
+      const visibility = ceacVisibilityRule(rank, control, rule);
+      if (match.binding.manual && !i20 && !visibility && !visibilityControllers.has(control)) continue;
+      const applies = visibility?.(context, control);
+      const inactive = applies === false;
       const answers = questionnaireRowAnswers(match, null, state);
       const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries);
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
@@ -309,8 +322,13 @@ function showQuestionnaire() {
       const key = adjustmentKey(field, match.binding.historySource);
       const manual = Boolean(state[key]);
       const value = state[key]?.option ?? derived;
-      if (match.binding.mode?.startsWith('list-') && match.binding.part > 0 && !candidate && !value) continue;
-      const item = { field, match, rule, value, derived, answers, key, manual,
+      const slot = control.match(/\/ctl(\d+)\//)?.[1];
+      if (Number(slot) > 0 && applies !== true && !candidate && !value && !manual) continue;
+      const date = rule?.date && control.match(/^((?:.*\/)?)(?:ddl|tbx|txt|tb)(.+?)(?:_DTE)?(Day|Month|Year)$/);
+      if (date && !match.binding.dateKey) {
+        Object.assign(match.binding, { dateKey: date[1] + date[2] + ':date', datePart: date[3].toLowerCase() });
+      }
+      const item = { field, match, rule, value, derived, answers, key, manual, inactive,
         i20, fromI20: i20 && value === i20.value, translation: computed.pendingTranslation };
       if (match.binding.mode === 'ssn') {
         if (!ssn.length) rowData.push({ ssn });
@@ -332,13 +350,15 @@ function showQuestionnaire() {
     let countrySource;
     const rows = rowData.map((data) => {
       const item = data.ssn ? ssnItem(data.ssn.sort((a, b) => a.match.binding.part - b.match.binding.part), state) : data;
-      if (item.parts ? [...item.parts.values()].some((part) => part.value) : item.value) filledRows++;
+      const active = (item.parts ? [...item.parts.values()] : [item]).filter((part) => !part.inactive);
+      if (active.length) visibleRows++;
+      if (active.some((part) => part.value)) filledRows++;
       const row = item.parts ? dateRow(item.parts, rank) : fieldRow([item], rank);
       if (item.match?.binding.mode === 'list-country') {
-        if (countrySource) {
-          countrySource.rowSpan++;
+        if (countrySource?.inactive === item.inactive) {
+          countrySource.cell.rowSpan++;
           row.deleteCell(1);
-        } else countrySource = row.cells[1];
+        } else countrySource = { inactive: item.inactive, cell: row.cells[1] };
       } else countrySource = null;
       return row;
     });
@@ -347,7 +367,13 @@ function showQuestionnaire() {
     sections.append(section);
     totalRows += rows.length;
   }
-  setStatus(totalRows ? 'Значения найдены для ' + filledRows + ' из ' + totalRows + ' полей.'
+  if (visibleRows < totalRows) {
+    const legend = document.createElement('p');
+    legend.className = 'visibility-legend';
+    legend.textContent = 'Серым отмечены поля, скрытые в DS-160 при выбранных ответах.';
+    sections.prepend(legend);
+  }
+  setStatus(totalRows ? 'Значения найдены для ' + filledRows + ' из ' + visibleRows + ' доступных полей.'
     : 'В этом опроснике не нашлось полей из карты DS-160.', !totalRows);
   if (editKey) {
     const editor = sections.querySelector(`[data-edit-key="${CSS.escape(editKey)}"]`);
