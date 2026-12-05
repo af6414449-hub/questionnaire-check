@@ -121,15 +121,24 @@ function socialLinksForRow(match, value) {
   const raw = (match?.entries || []).map((entry) => entry.raw ?? entry.answer).join(' ');
   const links = ceacSocialLinks(raw);
   if (!links.length) return [];
+  const accounts = ceacSocialAccounts(raw).filter(Boolean);
+  const part = Number(match?.binding?.part || 0);
+  const picked = [];
   const wanted = String(value || '').trim().toLowerCase();
-  const account = ceacSocialAccounts(raw).filter(Boolean)
-    .find((item) => String(item.handle || '').toLowerCase() === wanted);
+  const account = accounts.find((item) => String(item.handle || '').toLowerCase() === wanted);
   if (account) {
     const found = links.find((link) => link.url === account.url);
-    if (found) return [found];
+    if (found) picked.push(found);
   }
-  const part = Number(match?.binding?.part || 0);
-  return [links[Math.min(part, links.length - 1)]];
+  if (!picked.length && part === 0) picked.push(links[Math.min(part, links.length - 1)]);
+  // Ссылки, из которых не получилось имя аккаунта, показываем один раз — на первой строке.
+  if (part === 0) {
+    for (const link of links) {
+      if (picked.includes(link) || accounts.some((item) => item.url === link.url)) continue;
+      picked.push(link);
+    }
+  }
+  return picked;
 }
 
 function rowComments(items, match) {

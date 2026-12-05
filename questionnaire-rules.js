@@ -1320,12 +1320,12 @@ const ceacCyrillic = /\p{Script=Cyrillic}/u;
 const ceacLinkToken = /^(?:https?:\/\/)?[^\s/]+\.[a-z]{2,}(?:\/\S*)?$/i;
 
 function ceacPhoneComment(value) {
-  const phone = ceacPhoneCandidate(value);
-  if (!phone) return 'Формат номера не распознан — проверьте вручную.';
-  const digits = phone.replace(/\D/g, '');
-  if (!phone.startsWith('+')) {
-    return digits.length < 7 || digits.length > 15 ? 'Номер вне диапазона E.164: 7–15 цифр.' : '';
-  }
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const digits = text.replace(/\D/g, '');
+  if (!digits) return 'Формат номера не распознан — проверьте вручную.';
+  if (digits.length < 7 || digits.length > 15) return `Номер вне диапазона E.164: ${digits.length} цифр, нужно 7–15.`;
+  if (!text.startsWith('+')) return '';
   for (let length = 3; length >= 1; length--) {
     const code = digits.slice(0, length);
     const expected = ceacPhoneCodeLengths[code];
