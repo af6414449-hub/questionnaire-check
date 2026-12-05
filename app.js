@@ -203,7 +203,7 @@ function ssnItem(items, state) {
 function updateI20Status(match = {}) {
   i20Status.textContent = i20Message || (i20Record
     ? i20Record.name + (match.page ? '' : match.candidates?.length ? ' · Выберите страницу заявителя' : questionnaireEntries.length ? ' · Заявитель не найден' : '')
-    : 'PDF');
+    : '');
   i20Remove.hidden = !i20Record;
   i20Choice.hidden = !i20Record || (match.candidates?.length ?? 0) <= 1;
   if (i20Choice.hidden) return;
@@ -370,11 +370,7 @@ async function readQuestionnaireFile(file) {
   }
 }
 
-document.getElementById('choose-file').addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', async () => {
-  const file = fileInput.files[0];
-  fileInput.value = '';
-  if (!file) return;
+async function loadQuestionnaire(file) {
   clearTimeout(updateTimer);
   const version = ++loadVersion;
   try {
@@ -387,10 +383,17 @@ fileInput.addEventListener('change', async () => {
   } catch {
     if (version === loadVersion) setStatus('Не удалось прочитать файл.', true);
   }
+}
+
+document.getElementById('choose-file').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  fileInput.value = '';
+  if (file) routeFile(file);
 });
 sourceInput.addEventListener('input', () => {
   loadVersion++;
-  fileName.textContent = 'TXT или JSON';
+  fileName.textContent = '';
   clearTimeout(updateTimer);
   updateTimer = setTimeout(showQuestionnaire, 150);
 });
@@ -433,3 +436,52 @@ i20Remove.addEventListener('click', () => {
   i20Message = '';
   showQuestionnaire();
 });
+
+const isPdfFile = (file) => /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+const isTextFile = (file) => /\.(txt|json)$/i.test(file.name)
+  || file.type === 'text/plain' || file.type === 'application/json';
+
+function routeFile(file) {
+  if (isPdfFile(file)) return loadI20(file);
+  if (isTextFile(file)) {
+    if (!i20Record && !i20Request) i20Message = '';
+    return loadQuestionnaire(file);
+  }
+  setStatus('Поддерживаются файлы TXT, JSON и PDF.', true);
+}
+
+function hasFiles(event) {
+  return Array.from(event.dataTransfer?.types || []).includes('Files');
+}
+
+function allowDrop(button) {
+  button.addEventListener('dragenter', (event) => {
+    event.preventDefault();
+    if (hasFiles(event)) button.classList.add('is-drop');
+  });
+  button.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    if (!hasFiles(event)) return;
+    event.dataTransfer.dropEffect = 'copy';
+    button.classList.add('is-drop');
+  });
+  button.addEventListener('dragleave', (event) => {
+    if (event.relatedTarget && button.contains(event.relatedTarget)) return;
+    button.classList.remove('is-drop');
+  });
+  button.addEventListener('drop', (event) => {
+    event.preventDefault();
+    button.classList.remove('is-drop');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) routeFile(file);
+  });
+}
+
+allowDrop(document.getElementById('choose-file'));
+allowDrop(document.getElementById('choose-i20'));
+
+for (const type of ['dragover', 'drop']) {
+  document.addEventListener(type, (event) => {
+    if (hasFiles(event)) event.preventDefault();
+  });
+}

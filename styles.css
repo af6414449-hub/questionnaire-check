@@ -11,7 +11,8 @@ body { margin: 0; }
 main { max-width: 1440px; margin: auto; padding: 28px clamp(14px, 3vw, 42px) 48px; }
 h1 { margin: 0 0 16px; font-size: clamp(24px, 4vw, 34px); line-height: 1.15; }
 .intake { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-.upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; }
+.uploads { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 12px; }
+.upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 button { font: inherit; }
 #choose-file, #choose-i20 {
   border: 1px solid #143c4b;
@@ -22,10 +23,16 @@ button { font: inherit; }
   cursor: pointer;
 }
 #choose-file:hover, #choose-i20:hover { background: #0e3441; }
+#choose-file.is-drop, #choose-i20.is-drop {
+  background: #1a6178;
+  border-color: #0e3441;
+  box-shadow: 0 0 0 3px rgba(25, 114, 148, 0.28);
+}
 button:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid #197294; outline-offset: 3px; }
 #file-name, #i20-status { color: var(--muted); overflow-wrap: anywhere; }
+#file-name:empty, #i20-status:empty { display: none; }
 #i20-choice[hidden] { display: none; }
-#i20-choice { margin: 0; font-size: 13px; }
+#i20-choice { margin: 0 0 12px; font-size: 13px; }
 label { display: block; font-weight: 600; margin-bottom: 5px; }
 textarea {
   display: block;
