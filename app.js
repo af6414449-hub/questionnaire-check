@@ -20,6 +20,7 @@ let loadVersion = 0;
 let i20Record;
 let i20Request;
 let i20Message = '';
+let fieldComments = {};
 
 function setStatus(message, isError = false) {
   status.textContent = message;
@@ -98,6 +99,75 @@ function ceacEditor(item, part, title) {
   });
 }
 
+const i20Title = 'Форма I-20 — документ SEVIS о визовой поддержке (Certificate of Eligibility for Nonimmigrant (F/M) Student Status). Здесь указано, что в ней написано.';
+
+function i20GroupValue(items) {
+  const dated = items.find((item) => item.i20?.dateValue);
+  if (dated) {
+    const [year, month, day] = dated.i20.dateValue.split('-');
+    return day + '.' + month + '.' + year;
+  }
+  const values = items.map((item) => item.i20?.label).filter(Boolean);
+  return [...new Set(values)].join(' · ');
+}
+
+function i20CaptionText(items) {
+  const value = i20GroupValue(items);
+  const sentence = items.some((item) => item.i20?.type === 'checkbox');
+  return sentence ? value : 'Форма I-20: ' + value;
+}
+
+function socialLinksForRow(match, value) {
+  const raw = (match?.entries || []).map((entry) => entry.raw ?? entry.answer).join(' ');
+  const links = ceacSocialLinks(raw);
+  if (!links.length) return [];
+  const wanted = String(value || '').trim().toLowerCase();
+  const account = ceacSocialAccounts(raw).filter(Boolean)
+    .find((item) => String(item.handle || '').toLowerCase() === wanted);
+  if (account) {
+    const found = links.find((link) => link.url === account.url);
+    if (found) return [found];
+  }
+  const part = Number(match?.binding?.part || 0);
+  return [links[Math.min(part, links.length - 1)]];
+}
+
+function rowComments(items, match) {
+  const mode = match?.binding?.mode;
+  const value = items[0]?.value ?? '';
+  const comments = [];
+  if (mode === 'phone' || mode === 'list-phone') {
+    const note = ceacPhoneComment(value);
+    if (note) comments.push(note);
+  }
+  if (mode === 'passport-number') {
+    const note = ceacCyrillicComment(value, 'Номер паспорта');
+    if (note) comments.push(note);
+  }
+  if (mode === 'list-social-handle') {
+    for (const link of socialLinksForRow(match, value)) comments.push(...ceacSocialLinkComments(link));
+  }
+  return comments;
+}
+
+function crossFieldComments(contexts) {
+  const comments = {};
+  const add = (control, text) => {
+    if (!text) return;
+    (comments[control] ??= []).push(text);
+  };
+  const value = (rank, control) => String(contexts.get(rank)?.get(control) || '').trim();
+  const nationalId = value(2, 'tbxAPP_NATIONAL_ID');
+  const passport = value(7, 'tbxPPT_NUM');
+  if (!nationalId) add('tbxAPP_NATIONAL_ID', 'National Identification Number не заполнен.');
+  else if (passport && ceacAlnumText(nationalId) === ceacAlnumText(passport)) {
+    add('tbxAPP_NATIONAL_ID', 'Совпадает с номером паспорта.');
+    add('tbxPPT_NUM', 'Совпадает с National Identification Number.');
+  }
+  add('tbxSpouseSurname', ceacSpouseSurnameComment(value(10, 'tbxSpouseSurname'), value(1, 'tbxAPP_SURNAME')));
+  return comments;
+}
+
 function fieldRow(items, rank, titleText, isDate = false) {
   const { field, match, key } = items[0];
   const row = document.createElement('tr');
@@ -147,10 +217,13 @@ function fieldRow(items, rank, titleText, isDate = false) {
     output.append(input);
   }
   outputCell.append(output);
-  if (items.some((item) => !item.inactive && item.fromI20)) {
+  const hinted = items.filter((item) => !item.inactive && item.i20);
+  if (hinted.length) {
     const note = document.createElement('span');
     note.className = 'i20-value';
-    note.textContent = ['I-20', items.find((item) => item.fromI20 && item.i20?.note)?.i20.note].filter(Boolean).join(' · ');
+    const explanation = hinted.find((item) => item.i20.note)?.i20.note;
+    note.textContent = [i20CaptionText(hinted), explanation].filter(Boolean).join(' · ');
+    note.title = i20Title;
     outputCell.append(note);
   }
   const alternatives = items.filter((item) => !item.inactive && item.i20 && item.value !== item.i20.value);
@@ -158,8 +231,9 @@ function fieldRow(items, rank, titleText, isDate = false) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'i20-choice';
-    button.textContent = 'I-20 · ' + alternatives.map(({ i20 }) => i20.label).join(' ');
-    button.title = alternatives.find(({ i20 }) => i20.note)?.i20.note || button.textContent;
+    button.textContent = i20CaptionText(items);
+    const explanation = alternatives.find(({ i20 }) => i20.note)?.i20.note;
+    button.title = [explanation, 'Нажмите, чтобы взять это значение из формы I-20 вместо текущего.'].filter(Boolean).join(' · ');
     button.addEventListener('click', () => {
       for (const item of alternatives) changeCeac(item, item.i20.value);
       scheduleRender();
@@ -173,7 +247,13 @@ function fieldRow(items, rank, titleText, isDate = false) {
     showMapTranslation(translation, item.translation, adjustments, scheduleRender);
     outputCell.append(translation);
   }
-  row.insertCell().className = 'comment';
+  const commentCell = row.insertCell();
+  commentCell.className = 'comment';
+  for (const note of [...(fieldComments[control] || []), ...rowComments(items, match)]) {
+    const line = document.createElement('div');
+    line.textContent = note;
+    commentCell.append(line);
+  }
   return row;
 }
 
@@ -286,11 +366,18 @@ function showQuestionnaire() {
   updateI20Status(i20Match);
   const trip = ceacRuleContext(3, groups.get(3)?.fields || new Map(), state, questionnaireEntries);
   const personal = groups.get(1)?.fields;
-  const choices = ceacSectionChoices(ceacRuleContext(1, personal || new Map(), state, questionnaireEntries), personal, trip);
+  const choices = ceacSectionChoices(ceacRuleContext(1, personal || new Map(), state, questionnaireEntries), personal, trip, state);
   const i20Hints = i20HintValues(i20Match, state, questionnaireEntries, {
     visa: choices.visa, travelPlans: trip.get('rblSpecificTravel'),
     stayCount: trip.get('tbxTRAVEL_LOS'), stayUnit: trip.get('ddlTRAVEL_LOS_CD'),
   });
+  const commentContexts = new Map();
+  for (const rank of [1, 2, 7, 10]) {
+    const group = groups.get(rank);
+    if (!group) continue;
+    commentContexts.set(rank, { ...ceacRuleContext(rank, group.fields, state, questionnaireEntries, history), ...choices });
+  }
+  fieldComments = crossFieldComments(commentContexts);
   let totalRows = 0;
   let visibleRows = 0;
   let filledRows = 0;

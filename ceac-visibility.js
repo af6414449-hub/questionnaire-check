@@ -46,12 +46,16 @@ export function ceacVisibilityRule(rank, control, requirement) {
   return additionalVisibility[rank]?.find(([pattern]) => pattern.test(control))?.[1] ?? requirement?.when;
 }
 
-export function ceacSectionChoices(personal, fields, trip) {
+export function ceacSectionChoices(personal, fields, trip, state) {
+  const maritalField = fields?.get('ddlAPP_MARITAL_STATUS');
   const maritalCode = personal.get('ddlAPP_MARITAL_STATUS');
-  const marital = fields?.get('ddlAPP_MARITAL_STATUS')?.options.find((option) => option.value === maritalCode)?.label || personal.marital;
+  const maritalEdited = maritalField && Object.hasOwn(state, adjustmentKey(maritalField));
+  const marital = maritalCode ? maritalField?.options.find((option) => option.value === maritalCode)?.label
+    : maritalEdited ? '' : personal.marital;
   const visaClass = trip.get(i20TripPrefix + 'ddlPurposeOfTrip');
   const visaType = trip.get(i20TripPrefix + 'ddlOtherPurpose');
-  const visa = questionnaireVisaKind(visaType) || trip.visa;
+  const visaEdited = Object.hasOwn(state, 'ds160-adjustment:' + i20TravelPath + '|' + i20TripPrefix + 'ddlOtherPurpose');
+  const visa = questionnaireVisaKind(visaType) || (visaEdited ? '' : trip.visa);
   if (!visaClass || visa.startsWith(visaClass)) return { marital, visa };
   return { marital, visa: visaClass === 'F' ? '' : visaClass };
 }

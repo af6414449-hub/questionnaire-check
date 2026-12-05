@@ -1261,22 +1261,22 @@ function ceacListItems(value, mode, field = {}) {
   return [];
 }
 
+const ceacSocialPlatforms = {
+  'instagram.com': 'INST', 'facebook.com': 'FCBK', 'vk.com': 'VKON',
+  'youtube.com': 'YTUB', 'twitter.com': 'TWIT', 'x.com': 'TWIT',
+  'linkedin.com': 'LINK', 'reddit.com': 'RDDT',
+};
 function ceacSocialAccounts(value) {
-  const platforms = {
-    'instagram.com': 'INST', 'facebook.com': 'FCBK', 'vk.com': 'VKON',
-    'youtube.com': 'YTUB', 'twitter.com': 'TWIT', 'x.com': 'TWIT',
-    'linkedin.com': 'LINK', 'reddit.com': 'RDDT',
-  };
   return String(value || '').trim().split(/[\s,;]+/).filter(Boolean).map((item) => {
     try {
       const url = new URL(/^https?:\/\//i.test(item) ? item : 'https://' + item);
-      const platform = ownChoice(platforms, url.hostname.replace(/^(?:www|m)\./, ''));
+      const platform = ownChoice(ceacSocialPlatforms, url.hostname.replace(/^(?:www|m)\./, ''));
       const profile = platform === 'LINK' ? /^\/in\/([a-z0-9._-]+)\/?$/i
         : platform === 'RDDT' ? /^\/(?:u|user)\/([a-z0-9._-]+)\/?$/i
           : platform === 'YTUB' ? /^\/(@[a-z0-9._-]+)\/?$/i : /^\/(@?[a-z0-9._-]+)\/?$/i;
       const handle = url.pathname.match(profile)?.[1];
       if (/^https?:$/.test(url.protocol) && platform && handle
-          && !/^(?:p|reels?|stories|share|groups|watch|profile\.php)$/i.test(handle)) return { platform, handle };
+          && !/^(?:p|reels?|stories|share|groups|watch|profile\.php)$/i.test(handle)) return { platform, handle, url: item };
     } catch {}
     return null;
   });
@@ -1299,6 +1299,82 @@ function ceacContactListProgress(binding, value) {
   if ((!social && mode !== 'list-phone' && mode !== 'list-email') || ceacEmpty(value) || ceacNA(value) || ceacNo(value)) return '';
   const count = social ? ceacSocialAccounts(value).filter(Boolean).length : ceacListItems(value, mode).length;
   return part < count ? `${part + 1}/${count}` : '';
+}
+
+// Проверки для столбца «Комментарий» — подсказки по заполнению анкеты.
+// Ожидаемое число цифр после кода страны для кодов с фиксированной длиной номера.
+const ceacPhoneCodeLengths = {
+  '1': 10, '7': 10, '20': 9, '27': 9, '30': 10, '31': 9, '32': 9, '33': 9, '34': 9,
+  '36': 8, '39': 9, '40': 9, '41': 9, '43': 10, '44': 10, '45': 8, '46': 9, '48': 9,
+  '49': 10, '52': 10, '55': 11, '61': 9, '62': 9, '63': 9, '64': 9, '65': 8, '66': 9,
+  '81': 9, '82': 9, '84': 9, '86': 11, '90': 10, '91': 10, '92': 10, '93': 9, '94': 9,
+  '98': 10, '212': 9, '213': 9, '216': 8, '218': 9, '234': 10, '254': 9, '255': 9,
+  '256': 9, '260': 9, '263': 9, '297': 7, '298': 6, '350': 8, '351': 9, '352': 8,
+  '353': 9, '355': 8, '372': 7, '375': 9, '380': 9, '381': 8, '385': 8, '386': 8,
+  '387': 8, '389': 8, '420': 9, '421': 9, '886': 9, '960': 7, '961': 7, '962': 7,
+  '963': 9, '964': 7, '965': 8, '966': 9, '967': 7, '968': 8, '971': 9, '972': 9,
+  '974': 8, '976': 8, '977': 10, '992': 9, '993': 8, '994': 9, '995': 9, '996': 9,
+  '998': 9,
+};
+const ceacCyrillic = /\p{Script=Cyrillic}/u;
+const ceacLinkToken = /^(?:https?:\/\/)?[^\s/]+\.[a-z]{2,}(?:\/\S*)?$/i;
+
+function ceacPhoneComment(value) {
+  const phone = ceacPhoneCandidate(value);
+  if (!phone) return 'Формат номера не распознан — проверьте вручную.';
+  const digits = phone.replace(/\D/g, '');
+  if (!phone.startsWith('+')) {
+    return digits.length < 7 || digits.length > 15 ? 'Номер вне диапазона E.164: 7–15 цифр.' : '';
+  }
+  for (let length = 3; length >= 1; length--) {
+    const code = digits.slice(0, length);
+    const expected = ceacPhoneCodeLengths[code];
+    if (expected === undefined) continue;
+    const actual = digits.length - length;
+    return actual === expected ? '' : `Код +${code}: нужно ${expected} цифр после кода, сейчас ${actual}.`;
+  }
+  return '';
+}
+
+function ceacCyrillicComment(value, subject) {
+  return ceacCyrillic.test(String(value || '')) ? `${subject}: кириллица не допускается.` : '';
+}
+
+function ceacAlnumText(value) {
+  return String(value || '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+}
+
+function ceacSocialLinks(value) {
+  return String(value || '').trim().split(/[\s,;]+/).filter((item) => ceacLinkToken.test(item)).map((item) => {
+    try {
+      const url = new URL(/^https?:\/\//i.test(item) ? item : 'https://' + item);
+      const hostname = url.hostname.replace(/^(?:www|m)\./, '');
+      const platform = ownChoice(ceacSocialPlatforms, hostname);
+      if (!platform && !ceacCyrillic.test(hostname)) return null;
+      return { url: item, pathname: url.pathname, hostname, platform };
+    } catch { return null; }
+  }).filter(Boolean);
+}
+
+function ceacSocialLinkComments(link) {
+  const comments = [];
+  const text = String(link?.url || '');
+  const path = String(link?.pathname || '');
+  if (ceacCyrillic.test(text)) comments.push('В ссылке кириллица — замените на латиницу.');
+  if (/\/share\//i.test(path)) {
+    comments.push('Ссылка /share/: идентификатор чувствителен к регистру. Это не ссылка на профиль — впишите имя аккаунта вручную.');
+  } else if (/\/in\//i.test(path)) {
+    comments.push('Ссылка /in/: идентификатор чувствителен к регистру — сохраните регистр букв.');
+  }
+  return comments;
+}
+
+function ceacSpouseSurnameComment(spouse, applicant) {
+  const text = String(spouse || '').trim();
+  if (!text || !applicant || text.includes(',')) return '';
+  return ceacAlnumText(text) === ceacAlnumText(applicant)
+    ? 'Фамилия супруги совпадает с фамилией заявителя — девичья фамилия не указана.'
+    : '';
 }
 
 function ceacRuleContext(rank, rows, state, entries, history, live = false) {
@@ -2077,12 +2153,13 @@ function i20HintValues(match, state, entries, { travelPlans, visa, stayCount, st
   const date = (rank, stem, time, note) => {
     if (time == null) return;
     const value = new Date(time);
+    const iso = value.toISOString().slice(0, 10);
     for (const [prefix, part, formatted] of [
       ['ddl', 'Day', String(value.getUTCDate()).padStart(2, '0')],
       ['ddl', 'Month', i20Months[value.getUTCMonth()]], ['tbx', 'Year', value.getUTCFullYear()],
     ]) {
       add(rank, prefix + stem + part, formatted, {
-        dateKey: stem.replace(/_DTE$/, '') + ':date', datePart: part.toLowerCase(), note,
+        dateKey: stem.replace(/_DTE$/, '') + ':date', datePart: part.toLowerCase(), note, dateValue: iso,
       });
     }
   };

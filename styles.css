@@ -65,6 +65,8 @@ th:nth-child(1) { width: 29%; }
 th:nth-child(2) { width: 24%; }
 th:nth-child(3) { width: 25%; }
 th:nth-child(4) { width: 22%; }
+td.comment { color: var(--muted); font-size: 12px; line-height: 1.35; }
+td.comment div + div { margin-top: 4px; }
 .question { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
 .edit { display: grid; gap: 5px; }
 .edit label { font-size: 12px; font-weight: 500; color: var(--muted); margin: 0 0 2px; }
