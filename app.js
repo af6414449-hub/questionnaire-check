@@ -22,6 +22,8 @@ let i20Record;
 let i20Request;
 let i20Message = '';
 let fieldComments = {};
+const fieldUndo = [];
+let typingField;
 
 function setStatus(message, isError = false) {
   status.textContent = message;
@@ -32,6 +34,41 @@ function scheduleRender() {
   clearTimeout(updateTimer);
   updateTimer = setTimeout(showQuestionnaire, 200);
 }
+
+function rememberFieldEdit(key, isTyping) {
+  if (!isTyping || typingField !== key) {
+    const edits = Object.entries(adjustments).filter(([name]) => name.startsWith('ds160-adjustment:'));
+    fieldUndo.push({ entries: questionnaireEntries.map((entry) => ({ ...entry })), edits });
+    if (fieldUndo.length > 100) fieldUndo.shift();
+  }
+  typingField = isTyping ? key : undefined;
+}
+
+for (const type of ['focusin', 'pointerdown']) {
+  document.addEventListener(type, (event) => {
+    if (event.target.dataset?.editKey !== typingField) typingField = undefined;
+  });
+}
+
+document.addEventListener('keydown', (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
+    || (event.code !== 'KeyZ' && event.key.toLowerCase() !== 'z') || event.isComposing
+    || sourceInput.value.replace(/^\uFEFF/, '') !== activeSource) return;
+  const previous = fieldUndo.pop();
+  if (!previous) {
+    if (sections.childElementCount) event.preventDefault();
+    return;
+  }
+  event.preventDefault();
+  clearTimeout(updateTimer);
+  typingField = undefined;
+  questionnaireEntries = previous.entries;
+  for (const key of Object.keys(adjustments)) {
+    if (key.startsWith('ds160-adjustment:')) delete adjustments[key];
+  }
+  for (const [key, edit] of previous.edits) adjustments[key] = edit;
+  showQuestionnaire();
+});
 
 function editor({ key, label, value, options, multiline, maxLength, preserveValue, mask, change }) {
   const input = document.createElement(options?.length ? 'select' : multiline ? 'textarea' : 'input');
@@ -57,8 +94,13 @@ function editor({ key, label, value, options, multiline, maxLength, preserveValu
     input.value = mask && /\d/.test(value) ? mask(value) : value || '';
     if (mask) input.inputMode = 'numeric';
   }
-  input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
+  const isTyping = input.tagName !== 'SELECT';
+  let lastValue = input.value;
+  input.addEventListener(isTyping ? 'input' : 'change', () => {
     if (mask) input.value = mask(input.value);
+    if (input.value === lastValue) return;
+    rememberFieldEdit(key, isTyping);
+    lastValue = input.value;
     change(input.value);
   });
   return input;
@@ -125,8 +167,8 @@ function socialLinksForRow(match, value) {
   const accounts = ceacSocialAccounts(raw).filter(Boolean);
   const part = Number(match?.binding?.part || 0);
   const picked = [];
-  const wanted = String(value || '').trim().toLowerCase();
-  const account = accounts.find((item) => String(item.handle || '').toLowerCase() === wanted);
+  const wanted = String(value || '').trim();
+  const account = accounts.find((item) => item.url === wanted);
   if (account) {
     const found = links.find((link) => link.url === account.url);
     if (found) picked.push(found);
@@ -146,6 +188,8 @@ function rowComments(items, match) {
   const mode = match?.binding?.mode;
   const value = items[0]?.value ?? '';
   const comments = [];
+  const duplicate = repeatedCeacText(value);
+  if (duplicate) comments.push('В значении повторяется «' + duplicate + '». Проверьте.');
   if (mode === 'phone' || mode === 'list-phone') {
     const note = ceacPhoneComment(value);
     if (note) comments.push(note);
@@ -240,8 +284,8 @@ function fieldRow(items, rank, titleText, isDate = false) {
   if (hinted.length) {
     const note = document.createElement('div');
     note.className = 'i20-value';
-    const explanation = hinted.find((item) => item.i20.note)?.i20.note;
-    note.textContent = [i20CaptionText(hinted), explanation].filter(Boolean).join(' · ');
+    const documentDates = hinted.find((item) => item.i20.documentDates)?.i20.documentDates;
+    note.textContent = documentDates ? ['Форма I-20', ...documentDates].join('\n') : i20CaptionText(hinted);
     note.title = i20Title;
     commentCell.append(note);
   }
@@ -337,6 +381,8 @@ function showQuestionnaire() {
     activeSource = source;
     questionnaireEntries = parseQuestionnaireSource(source, true);
     adjustments = {};
+    fieldUndo.length = 0;
+    typingField = undefined;
     for (const job of mapTranslationJobs.values()) clearTimeout(job.timer);
     mapTranslationJobs.clear();
   }
@@ -370,7 +416,6 @@ function showQuestionnaire() {
   const choices = ceacSectionChoices(ceacRuleContext(1, personal || new Map(), state, questionnaireEntries), personal, trip, state);
   const i20Hints = i20HintValues(i20Match, state, questionnaireEntries, {
     visa: choices.visa, travelPlans: trip.get('rblSpecificTravel'),
-    stayCount: trip.get('tbxTRAVEL_LOS'), stayUnit: trip.get('ddlTRAVEL_LOS_CD'),
   });
   const commentContexts = new Map();
   for (const rank of [1, 2, 7, 10]) {

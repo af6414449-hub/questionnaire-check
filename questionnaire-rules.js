@@ -548,6 +548,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
     return digits ? (value.startsWith('+') ? '+' : '') + digits : '';
   }
   if (mode === 'passport-number') return value.replace(/\s+/gu, '');
+  if (mode === 'passport-type' && /^(?:загранпаспорт|заграничный паспорт|паспорт гражданина рф для выезда за границу)$/i.test(key)) return 'R';
   if (mode === 'companion-name') return value.match(/^([\p{L}'’-]+)\s+([\p{L}'’-]+)$/u)?.[part + 1] || '';
   if (mode === 'issuance-place') {
     const place = value.match(/^([^,;]+)[,;]\s*([^,;]+)$/);
@@ -774,7 +775,8 @@ const ceacPageRows = {
     ['rblMailingAddrSame'], ['tbxMAILING_ADDR_LN1'], ['tbxMAILING_ADDR_LN2'], ['tbxMAILING_ADDR_CITY'],
     ['tbxMAILING_ADDR_STATE'], ['tbxMAILING_ADDR_POSTAL_CD'], ['ddlMailCountry'],
     ['tbxAPP_HOME_TEL'], ['tbxAPP_MOBILE_TEL'], ['tbxAPP_BUS_TEL'], ['rblAddPhone'], ['dtlAddPhone'],
-    ['tbxAPP_EMAIL_ADDR'], ['rblAddEmail'], ['dtlAddEmail'], ['dtlSocial'], ['rblAddSocial'], ['dtlAddSocial'],
+    ['tbxAPP_EMAIL_ADDR'], ['rblAddEmail'], ['dtlAddEmail'], ['dtlSocial'],
+    ['rblAddSocial', 'Do you wish to provide information about presence on any other websites or applications?'], ['dtlAddSocial'],
   ],
   7: [
     ['ddlPPT_TYPE'], ['tbxPptOtherExpl', 'Other Passport/Travel Document Type: Explain'],
@@ -1358,7 +1360,7 @@ function ceacSocialAccounts(value) {
 function ceacListValue(value, mode, index, field) {
   if (mode.startsWith('list-social-')) {
     const account = ceacSocialAccounts(value).filter(Boolean)[index];
-    return account?.[mode.slice('list-social-'.length)] || '';
+    return (mode === 'list-social-handle' ? account?.url : account?.platform) || '';
   }
   const item = ceacListItems(value, mode, field)[index] || '';
   if (mode === 'list-phone') return ceacPhoneCandidate(item);
@@ -1391,6 +1393,12 @@ const ceacPhoneCodeLengths = {
 };
 const ceacCyrillic = /\p{Script=Cyrillic}/u;
 const ceacLinkToken = /^(?:https?:\/\/)?[^\s/]+\.[a-z]{2,}(?:\/\S*)?$/i;
+
+function repeatedCeacText(value) {
+  const text = String(value || '').normalize('NFC').replace(/[^\S\r\n]+/g, ' ');
+  const repeat = text.match(/(?<![\p{L}\p{N}])([\p{L}\p{N}]+(?: [\p{L}\p{N}]+){0,19})[ ,]+\1(?![\p{L}\p{N}])/iu)?.[1];
+  return repeat && /\p{L}/u.test(repeat) ? repeat : '';
+}
 
 function ceacPhoneComment(value) {
   const text = String(value || '').trim();
@@ -1974,6 +1982,7 @@ const ds160CityNames = new Map([
   ['казань', 'Kazan'], ['волгоград', 'Volgograd'], ['владивосток', 'Vladivostok'], ['калининград', 'Kaliningrad'],
   ['сочи', 'Sochi'], ['челябинск', 'Chelyabinsk'], ['уфа', 'Ufa'], ['омск', 'Omsk'], ['самара', 'Samara'],
   ['красноярск', 'Krasnoyarsk'], ['хабаровск', 'Khabarovsk'], ['минск', 'Minsk'],
+  ['дубай', 'Dubai'], ['dubay', 'Dubai'],
 ]);
 const ds160CityPattern = new RegExp('(?<!\\p{L})(?:' + [...ds160CityNames.keys()].join('|') + ')(?!\\p{L})', 'giu');
 const ds160StreetType = /\b(?:STREET|AVENUE|SQUARE|EMBANKMENT|DRIVE|BOULEVARD|LANE|ROAD|HIGHWAY|PARKWAY|ALLEY|PASSAGE|COURT|PLACE|TERRACE|CRESCENT|WAY)\b/u;
@@ -2112,7 +2121,6 @@ function questionnaireTextValue(field, binding, source, state) {
 
 const i20TravelPath = '/genniv/general/complete/complete_travel.aspx';
 const i20TripPrefix = 'dlPrincipalAppTravel/ctl00/';
-const i20Day = 86400000;
 const i20Months = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
 
 function i20CalendarDate(value, american = false) {
@@ -2201,21 +2209,7 @@ function i20SchoolName(value) {
   return String(value || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 2).join(' ');
 }
 
-function i20CalendarSpan(start, end, unit) {
-  if (start == null || end == null || end < start) return null;
-  if (unit === 'D' || unit === 'W') return Math.ceil((end - start) / (unit === 'W' ? 7 * i20Day : i20Day));
-  if (unit !== 'M' && unit !== 'Y') return null;
-  const from = new Date(start);
-  const to = new Date(end);
-  const year = from.getUTCFullYear(), month = from.getUTCMonth(), day = from.getUTCDate();
-  const stride = unit === 'Y' ? 12 : 1;
-  const diff = (to.getUTCFullYear() - year) * 12 + to.getUTCMonth() - month;
-  const count = Math.floor(diff / stride);
-  const limit = new Date(Date.UTC(year, month + count * stride + 1, 0)).getUTCDate();
-  return Date.UTC(year, month + count * stride, Math.min(day, limit)) < end ? count + 1 : count;
-}
-
-function i20HintValues(match, state, entries, { travelPlans, visa, stayCount, stayUnit } = {}) {
+function i20HintValues(match, state, entries, { travelPlans, visa } = {}) {
   const values = match.page?.values;
   const hints = new Map();
   if (!values) return hints;
@@ -2223,7 +2217,7 @@ function i20HintValues(match, state, entries, { travelPlans, visa, stayCount, st
   const add = (rank, control, value, extra = {}) => {
     if (value) hints.set(rank + '|' + control, { value: String(value), ...extra });
   };
-  const date = (rank, stem, time, note) => {
+  const date = (rank, stem, time) => {
     if (time == null) return;
     const value = new Date(time);
     const iso = value.toISOString().slice(0, 10);
@@ -2232,7 +2226,7 @@ function i20HintValues(match, state, entries, { travelPlans, visa, stayCount, st
       ['ddl', 'Month', i20Months[value.getUTCMonth()]], ['tbx', 'Year', value.getUTCFullYear()],
     ]) {
       add(rank, prefix + stem + part, formatted, {
-        dateKey: stem.replace(/_DTE$/, '') + ':date', datePart: part.toLowerCase(), note, dateValue: iso,
+        dateKey: stem.replace(/_DTE$/, '') + ':date', datePart: part.toLowerCase(), dateValue: iso,
       });
     }
   };
@@ -2289,31 +2283,11 @@ function i20HintValues(match, state, entries, { travelPlans, visa, stayCount, st
   if (contactSchool) add(8, 'cbxUS_POC_ORG_NA_IND', 'N', { label: 'Снять Do Not Know для организации' });
 
   if (travelPlans !== 'N' || !['F1', 'F2', 'M1', 'M2'].includes(applicationVisa) || applicationVisa !== docVisa) return hints;
-  const earliest = i20CalendarDate(read('EARLIEST ADMISSION DATE'), true);
-  const classes = i20CalendarDate(read('START OF CLASSES'), true);
-  const [programStart, programEnd] = read('PROGRAM START/END DATE').split(/\s+[-–—]\s+/)
-    .map((value) => i20CalendarDate(value, true));
-  const limits = [classes, programStart].filter((value) => value != null);
-  if (earliest == null || !limits.length) return hints;
-  const limit = Math.min(...limits);
-  if (earliest > limit) return hints;
-  const intended = i20CalendarDate(sourceQuestionnaireAnswer(state, '3.2', entries));
-  const inside = intended != null && intended >= earliest && intended <= limit;
-  const arrival = inside ? intended : Math.max(earliest, limit - 5 * i20Day);
-  const format = (time) => new Date(time).toISOString().slice(0, 10).split('-').reverse().join('.');
-  const note = [
-    classes != null ? 'Начало занятий ' + format(classes) : '',
-    programStart != null ? 'Начало программы ' + format(programStart) : '',
-    programEnd != null ? 'Окончание программы ' + format(programEnd) : '',
-  ].filter(Boolean).join(' · ');
-  if (!inside) date(3, 'TRAVEL_DTE', arrival, note);
-  const stay = sourceQuestionnaireAnswer(state, '3.3', entries);
-  const count = Number(stayCount || normalizeQuestionnaireValue({}, [stay], { mode: 'stay-count' }));
-  const unit = stayUnit || normalizeQuestionnaireValue({}, [stay], { mode: 'stay-unit' });
-  const needed = i20CalendarSpan(arrival, programEnd, unit);
-  if (needed != null && Number.isInteger(count) && count > 0 && count < needed) {
-    add(3, 'tbxTRAVEL_LOS', needed, { stayKey: 'intended-stay', stayPart: 'count' });
-    add(3, 'ddlTRAVEL_LOS_CD', unit, { stayKey: 'intended-stay', stayPart: 'unit' });
+  const dateFields = ['EARLIEST ADMISSION DATE', 'START OF CLASSES', 'PROGRAM START/END DATE'];
+  if (dateFields.some(read)) {
+    hints.set('3|ddlTRAVEL_DTEDay', {
+      documentDates: dateFields.map((label) => label + ': ' + (read(label) || '—')),
+    });
   }
   return hints;
 }
@@ -2324,6 +2298,7 @@ function i20HintForField(hints, rank, field) {
   const source = hints.get(key) || (rank === 1 ? hints.get(key.replace(/DOB_DTE/, 'DOB'))
     : rank === 3 ? hints.get(key.replace('tbxPrincipalApp', 'tbxPrincipleApp')) : undefined);
   if (!source) return null;
+  if (source.documentDates) return source;
   if (field.type === 'checkbox') {
     if (!field.liveChecked) return null;
     return { ...source, value: false, id: field.id, name: field.name, type: field.type, source: 'i20', hintOnly: true };
