@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Проверка опросника DS-160</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <h1>Проверка опросника DS-160</h1>
+    <section class="intake" aria-label="Загрузка опросника">
+      <div class="upload">
+        <button id="choose-file" type="button">Загрузить опросник</button>
+        <input id="file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
+        <span id="file-name">TXT или JSON</span>
+      </div>
+      <div class="upload">
+        <button id="choose-i20" type="button">Загрузить I-20</button>
+        <input id="i20-file" type="file" accept=".pdf,application/pdf" hidden>
+        <span id="i20-status" role="status">PDF</span>
+        <button id="remove-i20" type="button" hidden>Убрать I-20</button>
+        <label id="i20-choice" hidden>Страница заявителя <select id="i20-page"></select></label>
+      </div>
+      <label for="source">Текст опросника</label>
+      <textarea id="source" placeholder="Или вставьте сюда текст экспорта" spellcheck="false"></textarea>
+      <p id="status" role="status">Опросник ещё не загружен.</p>
+    </section>
+    <div id="sections"></div>
+  </main>
+  <script defer src="questionnaire-rules.js"></script>
+  <script defer src="questionnaire-translator.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

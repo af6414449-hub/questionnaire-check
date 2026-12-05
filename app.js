@@ -1,0 +1,435 @@
+import { extractI20Text } from './i20-text.js';
+import { i20Tables } from './i20-table.js';
+
+const sourceInput = document.getElementById('source');
+const fileInput = document.getElementById('file');
+const fileName = document.getElementById('file-name');
+const status = document.getElementById('status');
+const sections = document.getElementById('sections');
+const i20File = document.getElementById('i20-file');
+const i20Status = document.getElementById('i20-status');
+const i20Remove = document.getElementById('remove-i20');
+const i20Choice = document.getElementById('i20-choice');
+const i20Page = document.getElementById('i20-page');
+const baseFields = ceacCatalogFields([]);
+let activeSource;
+let adjustments = {};
+let updateTimer;
+let loadVersion = 0;
+let i20Record;
+let i20Request;
+let i20Message = '';
+
+function setStatus(message, isError = false) {
+  status.textContent = message;
+  status.toggleAttribute('data-error', isError);
+}
+
+function scheduleRender() {
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(showQuestionnaire, 200);
+}
+
+function editor({ key, label, value, options, multiline, maxLength, preserveValue, mask, change }) {
+  const input = document.createElement(options?.length ? 'select' : multiline ? 'textarea' : 'input');
+  input.dataset.editKey = key;
+  input.setAttribute('aria-label', label);
+  input.title = label;
+  if (options?.length) {
+    const choices = options.map((option) => {
+      if (typeof option === 'string') return new Option(option, option);
+      const text = option.text ?? option.label ?? option.value ?? '';
+      return new Option(text, option.value ?? text);
+    });
+    if (!choices.some((option) => !option.value)) input.add(new Option('—', ''));
+    for (const option of choices) input.add(option);
+    const current = choices.find((option) => option.value === value || option.text === value);
+    if (!current && value && preserveValue) input.add(new Option(value, value));
+    input.value = current?.value ?? (preserveValue ? value : '') ?? '';
+  } else {
+    if (input.tagName === 'INPUT') input.type = 'text';
+    else input.rows = 2;
+    input.placeholder = '—';
+    if (maxLength > 0) input.maxLength = maxLength;
+    input.value = mask && /\d/.test(value) ? mask(value) : value || '';
+    if (mask) input.inputMode = 'numeric';
+  }
+  input.addEventListener(input.tagName === 'SELECT' ? 'change' : 'input', () => {
+    if (mask) input.value = mask(input.value);
+    change(input.value);
+  });
+  return input;
+}
+
+const sourceKey = ({ id, number, question }) => id ? '@' + id : number || questionnaireLabelKey(question);
+
+function changeSource(entry, value) {
+  const pasted = entry.sourceEntries?.length ? entry.sourceEntries : [entry.sourceEntry].filter(Boolean);
+  if (pasted.length) {
+    for (const answer of pasted) answer.answer = value;
+  } else {
+    entry.sourceEntry = { id: entry.id, number: entry.number || '', question: entry.question,
+      options: entry.options || [], answer: value };
+    questionnaireEntries.push(entry.sourceEntry);
+  }
+  const key = sourceKey(entry);
+  for (const [fieldKey, edit] of Object.entries(adjustments)) {
+    if (edit.sources?.includes(key)) delete adjustments[fieldKey];
+  }
+  scheduleRender();
+}
+
+function changeCeac(item, next) {
+  const { match, derived, answers, key } = item;
+  if (next === derived) delete adjustments[key];
+  else adjustments[key] = { revision: '', answers, option: next, sources: match.entries.map(sourceKey) };
+}
+
+function ceacEditor(item, part, title) {
+  const { field, value, key, mask } = item;
+  return editor({
+    key: key + '|ceac', label: title + (part ? ' · ' + part : ''), value, options: field.options,
+    multiline: field.type === 'textarea', maxLength: field.maxLength, mask,
+    change: (next) => {
+      changeCeac(item, next);
+      scheduleRender();
+    },
+  });
+}
+
+function fieldRow(items, rank, titleText, isDate = false) {
+  const { field, match, key } = items[0];
+  const row = document.createElement('tr');
+  const control = questionnaireControl(field);
+  row.dataset.fieldId = field.id;
+  row.dataset.control = control;
+  const slot = control.match(/\/ctl(\d+)\//);
+  const title = document.createElement('strong');
+  title.textContent = (titleText || ceacPresentationTitle(field, rank) || field.title).replace(/ \(\d+\)$/, '')
+    + (slot ? ' (' + (Number(slot[1]) + 1) + ')' : '');
+  const label = row.insertCell();
+  label.append(title);
+  const questions = [...new Set(match.entries.map(({ question }) => question).filter(Boolean))];
+  if (questions.length) {
+    const question = document.createElement('small');
+    question.className = 'question';
+    question.textContent = questions.join(' / ');
+    label.append(question);
+  }
+  const sourceCell = document.createElement('div');
+  sourceCell.className = 'edit';
+  for (const [index, entry] of match.entries.entries()) {
+    const raw = entry.raw ?? entry.answer;
+    const input = editor({
+      key: key + '|source|' + index, label: entry.question, options: entry.options, mask: items[0].mask,
+      value: emptyQuestionnaireAnswer(raw) ? '' : raw, preserveValue: true,
+      multiline: /[\r\n]/.test(raw) || !isDate && (field.type === 'textarea' || match.binding.mode?.startsWith('list-')),
+      change: (next) => changeSource(entry, next),
+    });
+    sourceCell.append(input);
+  }
+  row.insertCell().append(sourceCell);
+  const outputCell = row.insertCell();
+  const output = document.createElement('div');
+  output.className = isDate ? 'edit date-edit' : 'edit';
+  const parts = { day: 'День', month: 'Месяц', year: 'Год' };
+  for (const item of items) {
+    const part = isDate ? parts[item.match.binding.datePart || item.match.binding.mode.slice(5)] : '';
+    const input = ceacEditor(item, part, title.textContent);
+    if (part && input.tagName === 'INPUT') input.placeholder = part;
+    output.append(input);
+  }
+  outputCell.append(output);
+  if (items.some((item) => item.fromI20)) {
+    const note = document.createElement('span');
+    note.className = 'i20-value';
+    note.textContent = ['I-20', items.find((item) => item.fromI20 && item.i20?.note)?.i20.note].filter(Boolean).join(' · ');
+    outputCell.append(note);
+  }
+  const alternatives = items.filter((item) => item.i20 && item.value !== item.i20.value);
+  if (alternatives.length) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'i20-choice';
+    button.textContent = 'I-20 · ' + alternatives.map(({ i20 }) => i20.label).join(' ');
+    button.title = alternatives.find(({ i20 }) => i20.note)?.i20.note || button.textContent;
+    button.addEventListener('click', () => {
+      for (const item of alternatives) changeCeac(item, item.i20.value);
+      scheduleRender();
+    });
+    outputCell.append(button);
+  }
+  for (const item of items) {
+    if (!item.translation || item.value || item.manual) continue;
+    const translation = document.createElement('div');
+    translation.className = 'translation-status';
+    showMapTranslation(translation, item.translation, adjustments, scheduleRender);
+    outputCell.append(translation);
+  }
+  row.insertCell().className = 'comment';
+  return row;
+}
+
+function dateRow(parts, rank) {
+  const ordered = ['day', 'month', 'year'].map((part) => parts.get(part)).filter(Boolean);
+  const { match } = ordered[0];
+  const layoutTitle = ordered.map(({ field }) => ceacPresentationTitle(field, rank)).find(Boolean);
+  const day = parts.get('day')?.field;
+  const capturedTitle = day?.title;
+  const ruleLabel = ordered.map(({ rule }) => rule?.label).find(Boolean);
+  const title = layoutTitle?.replace(/:\s*(?:Day|Month|Year)$/i, '')
+    || (capturedTitle && capturedTitle !== questionnaireControl(day).split('/').at(-1) ? capturedTitle : '')
+    || ruleLabel?.replace(/\s*\((?:день|месяц|год)\)$/iu, '')
+    || 'Дата';
+  const row = fieldRow(ordered, rank, title, true);
+  row.dataset.dateKey = match.binding.dateKey;
+  row.dataset.dateControls = JSON.stringify(ordered.map(({ field }) => questionnaireControl(field)));
+  return row;
+}
+
+function formatSsn(value) {
+  const digits = value.replace(/\D/g, '').slice(0, 9);
+  return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5)].filter(Boolean).join('-');
+}
+
+function ssnItem(items, state) {
+  const first = items[0];
+  const key = first.key + '|ssn';
+  const derived = formatSsn(items.map((item) => item.derived).join(''));
+  return { ...first, key, field: { ...first.field, maxLength: 11 },
+    derived, value: state[key]?.option ?? derived, mask: formatSsn };
+}
+
+function updateI20Status(match = {}) {
+  i20Status.textContent = i20Message || (i20Record
+    ? i20Record.name + (match.page ? '' : match.candidates?.length ? ' · Выберите страницу заявителя' : questionnaireEntries.length ? ' · Заявитель не найден' : '')
+    : 'PDF');
+  i20Remove.hidden = !i20Record;
+  i20Choice.hidden = !i20Record || (match.candidates?.length ?? 0) <= 1;
+  if (i20Choice.hidden) return;
+  i20Page.replaceChildren(new Option('—', ''), ...match.candidates.map(({ number }) => new Option(String(number), String(number))));
+  i20Page.value = match.page ? String(match.page.number) : '';
+  i20Page.onchange = () => {
+    const number = Number(i20Page.value);
+    i20Record.selection = match.candidates.some((page) => page.number === number) ? { key: match.key, number } : null;
+    showQuestionnaire();
+  };
+}
+
+function sectionTable(rank, label, rows, open) {
+  const section = document.createElement('details');
+  section.dataset.rank = rank;
+  section.open = open;
+  const heading = document.createElement('summary');
+  heading.textContent = label;
+  const wrap = document.createElement('div');
+  wrap.className = 'table-scroll';
+  const table = document.createElement('table');
+  const header = table.createTHead().insertRow();
+  for (const label of ['Поле DS-160', 'Ответ из опросника', 'Значение для DS-160', 'Комментарий']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    header.append(th);
+  }
+  table.createTBody().append(...rows);
+  wrap.append(table);
+  section.append(heading, wrap);
+  return section;
+}
+
+function showQuestionnaire() {
+  const source = sourceInput.value.replace(/^\uFEFF/, '');
+  const open = new Set([...sections.querySelectorAll('details[open]')].map((section) => Number(section.dataset.rank)));
+  const firstRender = !sections.childElementCount;
+  const active = document.activeElement;
+  const editKey = active?.dataset.editKey;
+  const selection = editKey && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
+  const scroll = editKey ? [active.scrollLeft, active.scrollTop] : null;
+  sections.replaceChildren();
+  if (source !== activeSource) {
+    activeSource = source;
+    questionnaireEntries = parseQuestionnaireSource(source, true);
+    adjustments = {};
+    for (const job of mapTranslationJobs.values()) clearTimeout(job.timer);
+    mapTranslationJobs.clear();
+  }
+  if (!source.trim()) {
+    updateI20Status();
+    setStatus('Опросник ещё не загружен.');
+    return;
+  }
+  if (!questionnaireEntries.length) {
+    updateI20Status();
+    setStatus('Не удалось разобрать опросник. Загрузите TXT или JSON из экспорта опросника.', true);
+    return;
+  }
+  const state = adjustments;
+  const history = previousHistoryOrder(state, undefined, { includeUnconfirmed: true });
+  const fields = fieldsWithQuestionnaireHistory(fieldsWithQuestionnaireAliases(baseFields, state), history);
+  const groups = new Map();
+  for (const field of fields) {
+    const section = ceacSection(pageKey(field));
+    if (!section || section[0] > 16 || !ceacPresentationField(field, section[0])) continue;
+    const [rank, label] = section;
+    if (!groups.has(rank)) groups.set(rank, { label, fields: new Map() });
+    groups.get(rank).fields.set(questionnaireControl(field), field);
+  }
+  const i20Match = i20ApplicantMatch(i20Record, state, questionnaireEntries);
+  updateI20Status(i20Match);
+  const trip = ceacRuleContext(3, groups.get(3)?.fields || new Map(), state, questionnaireEntries);
+  const i20Hints = i20HintValues(i20Match, state, questionnaireEntries, {
+    visa: trip.visa, travelPlans: trip.get('rblSpecificTravel'),
+    stayCount: trip.get('tbxTRAVEL_LOS'), stayUnit: trip.get('ddlTRAVEL_LOS_CD'),
+  });
+  let totalRows = 0;
+  let filledRows = 0;
+  for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
+    const context = ceacRuleContext(rank, fields, state, undefined, history);
+    const ordered = [...fields].sort(([, left], [, right]) => {
+      const order = (field) => ceacFieldLayout(field, rank)?.order ?? Number.MAX_SAFE_INTEGER;
+      return order(left) - order(right) || (left.order ?? 0) - (right.order ?? 0);
+    });
+    const rowData = [];
+    const dateGroups = new Map();
+    const ssn = [];
+    for (const [control, field] of ordered) {
+      if (field.type === 'checkbox') continue;
+      const i20 = i20HintForField(i20Hints, rank, field);
+      const match = questionnaireMatch(field, history, questionnaireEntries) || { binding: { manual: true }, entries: [] };
+      if (match.binding.manual && !i20) continue;
+      const rule = ceacRule(rank, control);
+      if (rule?.when?.(context, control) === false) continue;
+      const answers = questionnaireRowAnswers(match, null, state);
+      const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries);
+      const computed = questionnaireTextValue(field, match.binding, candidate, state);
+      const option = field.options[questionnaireValueOption(field, candidate, match.binding)];
+      const questionnaireValue = field.options.length ? option?.value ?? '' : computed.value || '';
+      const derived = i20 && (i20.preferred || !questionnaireValue) ? i20.value : questionnaireValue;
+      const key = adjustmentKey(field, match.binding.historySource);
+      const manual = Boolean(state[key]);
+      const value = state[key]?.option ?? derived;
+      if (match.binding.mode?.startsWith('list-') && match.binding.part > 0 && !candidate && !value) continue;
+      const item = { field, match, rule, value, derived, answers, key, manual,
+        i20, fromI20: i20 && value === i20.value, translation: computed.pendingTranslation };
+      if (match.binding.mode === 'ssn') {
+        if (!ssn.length) rowData.push({ ssn });
+        ssn.push(item);
+        continue;
+      }
+      const { dateKey, datePart, mode } = match.binding;
+      if (!dateKey) {
+        rowData.push(item);
+        continue;
+      }
+      if (!dateGroups.has(dateKey)) {
+        const parts = new Map();
+        dateGroups.set(dateKey, parts);
+        rowData.push({ parts });
+      }
+      dateGroups.get(dateKey).set(datePart || mode.slice(5), item);
+    }
+    let countrySource;
+    const rows = rowData.map((data) => {
+      const item = data.ssn ? ssnItem(data.ssn.sort((a, b) => a.match.binding.part - b.match.binding.part), state) : data;
+      if (item.parts ? [...item.parts.values()].some((part) => part.value) : item.value) filledRows++;
+      const row = item.parts ? dateRow(item.parts, rank) : fieldRow([item], rank);
+      if (item.match?.binding.mode === 'list-country') {
+        if (countrySource) {
+          countrySource.rowSpan++;
+          row.deleteCell(1);
+        } else countrySource = row.cells[1];
+      } else countrySource = null;
+      return row;
+    });
+    if (!rows.length) continue;
+    const section = sectionTable(rank, label, rows, open.has(rank) || (firstRender && totalRows === 0));
+    sections.append(section);
+    totalRows += rows.length;
+  }
+  setStatus(totalRows ? 'Значения найдены для ' + filledRows + ' из ' + totalRows + ' полей.'
+    : 'В этом опроснике не нашлось полей из карты DS-160.', !totalRows);
+  if (editKey) {
+    const editor = sections.querySelector(`[data-edit-key="${CSS.escape(editKey)}"]`);
+    if (editor) {
+      editor.focus({ preventScroll: true });
+      if (selection) editor.setSelectionRange?.(...selection);
+      [editor.scrollLeft, editor.scrollTop] = scroll;
+    }
+  }
+}
+
+async function readQuestionnaireFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1251').decode(bytes);
+  }
+}
+
+document.getElementById('choose-file').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  const file = fileInput.files[0];
+  fileInput.value = '';
+  if (!file) return;
+  clearTimeout(updateTimer);
+  const version = ++loadVersion;
+  try {
+    const text = await readQuestionnaireFile(file);
+    if (version !== loadVersion) return;
+    fileName.textContent = file.name;
+    sourceInput.value = text;
+    activeSource = undefined;
+    showQuestionnaire();
+  } catch {
+    if (version === loadVersion) setStatus('Не удалось прочитать файл.', true);
+  }
+});
+sourceInput.addEventListener('input', () => {
+  loadVersion++;
+  fileName.textContent = 'TXT или JSON';
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(showQuestionnaire, 150);
+});
+
+async function loadI20(file) {
+  i20Request?.abort();
+  const controller = new AbortController();
+  i20Request = controller;
+  const { signal } = controller;
+  i20Status.textContent = i20Message = 'Читаем ' + file.name + '…';
+  try {
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw Error('Выберите PDF.');
+    if (file.size > 25 * 1024 * 1024) throw Error('PDF превышает 25 МБ.');
+    const pages = await extractI20Text(new Uint8Array(await file.arrayBuffer()), { signal });
+    signal.throwIfAborted();
+    if (!pages.some(({ text }) => text.trim())) throw Error('В PDF нет текстового слоя.');
+    const tables = i20Tables(pages);
+    if (!tables.length) throw Error('В PDF не найдены страницы формы I-20 с SEVIS ID.');
+    i20Record = { name: file.name, tables };
+    i20Message = '';
+  } catch (error) {
+    if (signal.aborted) return;
+    i20Message = error instanceof RangeError ? 'В PDF больше 30 страниц.'
+      : error.message?.match(/^[А-ЯЁ]/u) ? error.message : 'Не удалось прочитать PDF I-20.';
+  }
+  if (i20Request === controller) i20Request = undefined;
+  showQuestionnaire();
+}
+
+document.getElementById('choose-i20').addEventListener('click', () => i20File.click());
+i20File.addEventListener('change', () => {
+  const file = i20File.files[0];
+  i20File.value = '';
+  if (file) loadI20(file);
+});
+i20Remove.addEventListener('click', () => {
+  i20Request?.abort();
+  i20Request = undefined;
+  i20Record = undefined;
+  i20Message = '';
+  showQuestionnaire();
+});
