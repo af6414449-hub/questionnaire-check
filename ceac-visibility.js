@@ -6,15 +6,23 @@ const additionalVisibility = {
   ],
   2: [
     [/^dtlOTHER_NATL\/ctl\d+\/rblOTHER_PPT_IND$/, ceacAll(ceacWhen('rblAPP_OTH_NATL_IND'), ceacRepeat())],
+    [/^dtlOTHER_NATL\/ctl\d+\/tbxOTHER_PPT_NUM$/, (context, control) => ceacAll(
+      ceacWhen('rblAPP_OTH_NATL_IND'), ceacRepeat(), ceacWhen(control.replace(/tbxOTHER_PPT_NUM$/, 'rblOTHER_PPT_IND')),
+    )(context, control)],
     [/^dtlOthPermResCntry\//, ceacAll(ceacWhen('rblPermResOtherCntryInd'), ceacRepeat())],
   ],
   3: [
+    [/\/ddlOtherPurpose$/, (context, control) => {
+      const visaClass = context.get(control.replace(/ddlOtherPurpose$/, 'ddlPurposeOfTrip'));
+      return visaClass ? true : undefined;
+    }],
     [/^rblPayerAddrSameAsInd$/, personPayer],
   ],
   5: [
     [/^rblPREV_VISA_(?:SAME_TYPE|SAME_CNTRY|TEN_PRINT|LOST|CANCELLED)_IND$/, previousVisa],
   ],
   7: [
+    [/^tbxPptOtherExpl$/, ceacWhen('ddlPPT_TYPE', 'T')],
     [/^dtlLostPPT\//, ceacAll(ceacWhen('rblLOST_PPT_IND'), ceacRepeat())],
   ],
   10: [
@@ -30,6 +38,9 @@ const additionalVisibility = {
   13: [
     [/^dtlPrevEmpl\//, historyVisibility('rblPreviouslyEmployed', previousWork)],
     [/^dtlPrevEduc\//, historyVisibility('rblOtherEduc', previousSchool)],
+  ],
+  15: [
+    [/^dtlStudentAddPOC\//, ceacForVisa('F1')],
   ],
 };
 

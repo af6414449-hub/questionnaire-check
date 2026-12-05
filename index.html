@@ -10,24 +10,24 @@
 <body>
   <main>
     <h1>Проверка опросника DS-160</h1>
-    <section class="intake" aria-label="Загрузка опросника">
-      <div class="uploads">
-        <div class="upload">
-          <button id="choose-file" type="button" title="Перетащите файл сюда или нажмите">Загрузить опросник</button>
-          <input id="file" type="file" accept=".txt,.json,text/plain,application/json" hidden>
-          <span id="file-name"></span>
+    <section class="intake" aria-label="Опросник и форма I-20">
+      <div class="intake-row">
+        <div class="source-field">
+          <label for="source" class="visually-hidden">Текст опросника</label>
+          <textarea id="source" rows="2" placeholder="Вставьте текст опросника" spellcheck="false"></textarea>
         </div>
-        <div class="upload">
-          <button id="choose-i20" type="button" title="Перетащите файл сюда или нажмите">Загрузить I-20</button>
+        <div class="intake-actions">
+          <button class="header-button" id="choose-i20" type="button" title="Перетащите PDF сюда или нажмите">Загрузить I-20</button>
           <input id="i20-file" type="file" accept=".pdf,application/pdf" hidden>
-          <span id="i20-status" role="status"></span>
-          <button id="remove-i20" type="button" hidden>Убрать I-20</button>
+          <button class="header-button" id="remove-i20" type="button" hidden>Удалить I-20</button>
+          <button class="header-button" id="show-all" type="button" aria-controls="sections" hidden>Показать все поля</button>
         </div>
       </div>
-      <label id="i20-choice" hidden>Страница заявителя <select id="i20-page"></select></label>
-      <label for="source">Текст опросника</label>
-      <textarea id="source" placeholder="Или вставьте сюда текст экспорта" spellcheck="false"></textarea>
-      <p id="status" role="status">Опросник ещё не загружен.</p>
+      <div class="intake-meta">
+        <span id="status" role="status"></span>
+        <span id="i20-status" role="status"></span>
+        <label id="i20-choice" hidden>Страница заявителя <select id="i20-page"></select></label>
+      </div>
     </section>
     <div id="sections"></div>
   </main>

@@ -3,10 +3,9 @@ import { i20Tables } from './i20-table.js';
 import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from './ceac-visibility.js';
 
 const sourceInput = document.getElementById('source');
-const fileInput = document.getElementById('file');
-const fileName = document.getElementById('file-name');
 const status = document.getElementById('status');
 const sections = document.getElementById('sections');
+const showAllButton = document.getElementById('show-all');
 const i20File = document.getElementById('i20-file');
 const i20Status = document.getElementById('i20-status');
 const i20Remove = document.getElementById('remove-i20');
@@ -16,7 +15,9 @@ const baseFields = ceacCatalogFields([]);
 let activeSource;
 let adjustments = {};
 let updateTimer;
-let loadVersion = 0;
+let showAll = false;
+let renderedQuestionnaire = false;
+const openSections = new Set();
 let i20Record;
 let i20Request;
 let i20Message = '';
@@ -226,29 +227,6 @@ function fieldRow(items, rank, titleText, isDate = false) {
     output.append(input);
   }
   outputCell.append(output);
-  const hinted = items.filter((item) => !item.inactive && item.i20);
-  if (hinted.length) {
-    const note = document.createElement('span');
-    note.className = 'i20-value';
-    const explanation = hinted.find((item) => item.i20.note)?.i20.note;
-    note.textContent = [i20CaptionText(hinted), explanation].filter(Boolean).join(' · ');
-    note.title = i20Title;
-    outputCell.append(note);
-  }
-  const alternatives = items.filter((item) => !item.inactive && item.i20 && item.value !== item.i20.value);
-  if (alternatives.length) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'i20-choice';
-    button.textContent = i20CaptionText(items);
-    const explanation = alternatives.find(({ i20 }) => i20.note)?.i20.note;
-    button.title = [explanation, 'Нажмите, чтобы взять это значение из формы I-20 вместо текущего.'].filter(Boolean).join(' · ');
-    button.addEventListener('click', () => {
-      for (const item of alternatives) changeCeac(item, item.i20.value);
-      scheduleRender();
-    });
-    outputCell.append(button);
-  }
   for (const item of items) {
     if (item.inactive || !item.translation || item.value || item.manual) continue;
     const translation = document.createElement('div');
@@ -258,6 +236,15 @@ function fieldRow(items, rank, titleText, isDate = false) {
   }
   const commentCell = row.insertCell();
   commentCell.className = 'comment';
+  const hinted = items.filter((item) => !item.inactive && item.i20);
+  if (hinted.length) {
+    const note = document.createElement('div');
+    note.className = 'i20-value';
+    const explanation = hinted.find((item) => item.i20.note)?.i20.note;
+    note.textContent = [i20CaptionText(hinted), explanation].filter(Boolean).join(' · ');
+    note.title = i20Title;
+    commentCell.append(note);
+  }
   for (const note of [...(fieldComments[control] || []), ...rowComments(items, match)]) {
     const line = document.createElement('div');
     line.textContent = note;
@@ -336,8 +323,11 @@ function sectionTable(rank, label, rows, open) {
 
 function showQuestionnaire() {
   const source = sourceInput.value.replace(/^\uFEFF/, '');
-  const open = new Set([...sections.querySelectorAll('details[open]')].map((section) => Number(section.dataset.rank)));
-  const firstRender = !sections.childElementCount;
+  for (const section of sections.querySelectorAll('details')) {
+    const rank = Number(section.dataset.rank);
+    if (section.open) openSections.add(rank);
+    else openSections.delete(rank);
+  }
   const active = document.activeElement;
   const editKey = active?.dataset.editKey;
   const selection = editKey && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
@@ -351,13 +341,15 @@ function showQuestionnaire() {
     mapTranslationJobs.clear();
   }
   if (!source.trim()) {
+    showAllButton.hidden = true;
     updateI20Status();
-    setStatus('Опросник ещё не загружен.');
+    setStatus('');
     return;
   }
   if (!questionnaireEntries.length) {
+    showAllButton.hidden = true;
     updateI20Status();
-    setStatus('Не удалось разобрать опросник. Загрузите TXT или JSON из экспорта опросника.', true);
+    setStatus('Не удалось разобрать вставленный текст опросника.', true);
     return;
   }
   const state = adjustments;
@@ -392,40 +384,40 @@ function showQuestionnaire() {
   let filledRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
     const context = { ...ceacRuleContext(rank, fields, state, questionnaireEntries, history), ...choices };
-    const ordered = [...fields].sort(([, left], [, right]) => {
-      const order = (field) => ceacFieldLayout(field, rank)?.order ?? Number.MAX_SAFE_INTEGER;
-      return order(left) - order(right) || (left.order ?? 0) - (right.order ?? 0);
-    });
+    const ordered = [...fields].map(([control, field]) => [control, field, ceacFieldLayout(field, rank)])
+      .sort(([, left, a], [, right, b]) =>
+        (a?.order ?? Number.MAX_SAFE_INTEGER) - (b?.order ?? Number.MAX_SAFE_INTEGER)
+        || (left.order ?? 0) - (right.order ?? 0));
     const rowData = [];
     const dateGroups = new Map();
     const ssn = [];
-    for (const [control, field] of ordered) {
+    for (const [control, field, layout] of ordered) {
       if (field.type === 'checkbox') continue;
       const i20 = i20HintForField(i20Hints, rank, field);
       const sourceMatch = questionnaireMatch(field, history, questionnaireEntries);
       const match = sourceMatch && !sourceMatch.binding.manual ? sourceMatch : { binding: { manual: true }, entries: [] };
       const rule = ceacRule(rank, control);
       const visibility = ceacVisibilityRule(rank, control, rule);
-      if (match.binding.manual && !i20 && !visibility && !visibilityControllers.has(control)) continue;
+      if (match.binding.manual && !i20 && !layout && !visibility && !visibilityControllers.has(control)) continue;
       const applies = visibility?.(context, control);
-      const inactive = applies === false;
+      if (!showAll && visibility && applies !== true) continue;
       const answers = questionnaireRowAnswers(match, null, state);
       const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries);
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
       const option = field.options[questionnaireValueOption(field, candidate, match.binding)];
-      const questionnaireValue = field.options.length ? option?.value ?? '' : computed.value || '';
-      const derived = i20 && (i20.preferred || !questionnaireValue) ? i20.value : questionnaireValue;
+      const derived = field.options.length ? option?.value ?? '' : computed.value || '';
       const key = adjustmentKey(field, match.binding.historySource);
       const manual = Boolean(state[key]);
       const value = state[key]?.option ?? derived;
       const slot = control.match(/\/ctl(\d+)\//)?.[1];
-      if (Number(slot) > 0 && applies !== true && !candidate && !value && !manual) continue;
+      const inactive = Boolean(visibility && applies !== true)
+        || (Number(slot) > 0 && applies !== true && !value && !manual);
       const date = rule?.date && control.match(/^((?:.*\/)?)(?:ddl|tbx|txt|tb)(.+?)(?:_DTE)?(Day|Month|Year)$/);
       if (date && !match.binding.dateKey) {
         Object.assign(match.binding, { dateKey: date[1] + date[2] + ':date', datePart: date[3].toLowerCase() });
       }
       const item = { field, match, rule, value, derived, answers, key, manual, inactive,
-        i20, fromI20: i20 && value === i20.value, translation: computed.pendingTranslation };
+        i20, translation: computed.pendingTranslation };
       if (match.binding.mode === 'ssn') {
         if (!ssn.length) rowData.push({ ssn });
         ssn.push(item);
@@ -444,11 +436,14 @@ function showQuestionnaire() {
       dateGroups.get(dateKey).set(datePart || mode.slice(5), item);
     }
     let countrySource;
-    const rows = rowData.map((data) => {
+    const rows = [];
+    for (const data of rowData) {
       const item = data.ssn ? ssnItem(data.ssn.sort((a, b) => a.match.binding.part - b.match.binding.part), state) : data;
       const active = (item.parts ? [...item.parts.values()] : [item]).filter((part) => !part.inactive);
+      totalRows++;
       if (active.length) visibleRows++;
       if (active.some((part) => part.value)) filledRows++;
+      if (!showAll && !active.length) continue;
       const row = item.parts ? dateRow(item.parts, rank) : fieldRow([item], rank);
       if (item.match?.binding.mode === 'list-country') {
         if (countrySource?.inactive === item.inactive) {
@@ -456,14 +451,16 @@ function showQuestionnaire() {
           row.deleteCell(1);
         } else countrySource = { inactive: item.inactive, cell: row.cells[1] };
       } else countrySource = null;
-      return row;
-    });
+      rows.push(row);
+    }
     if (!rows.length) continue;
-    const section = sectionTable(rank, label, rows, open.has(rank) || (firstRender && totalRows === 0));
+    const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
     sections.append(section);
-    totalRows += rows.length;
   }
-  if (visibleRows < totalRows) {
+  renderedQuestionnaire ||= sections.childElementCount > 0;
+  showAllButton.hidden = !totalRows;
+  showAllButton.textContent = showAll ? 'Скрыть неактуальные поля' : 'Показать все поля';
+  if (showAll && visibleRows < totalRows) {
     const legend = document.createElement('p');
     legend.className = 'visibility-legend';
     legend.textContent = 'Серым отмечены поля, скрытые в DS-160 при выбранных ответах.';
@@ -481,43 +478,12 @@ function showQuestionnaire() {
   }
 }
 
-async function readQuestionnaireFile(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes);
-  if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('windows-1251').decode(bytes);
-  }
-}
-
-async function loadQuestionnaire(file) {
-  clearTimeout(updateTimer);
-  const version = ++loadVersion;
-  try {
-    const text = await readQuestionnaireFile(file);
-    if (version !== loadVersion) return;
-    fileName.textContent = file.name;
-    sourceInput.value = text;
-    activeSource = undefined;
-    showQuestionnaire();
-  } catch {
-    if (version === loadVersion) setStatus('Не удалось прочитать файл.', true);
-  }
-}
-
-document.getElementById('choose-file').addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', () => {
-  const file = fileInput.files[0];
-  fileInput.value = '';
-  if (file) routeFile(file);
-});
 sourceInput.addEventListener('input', () => {
-  loadVersion++;
-  fileName.textContent = '';
-  clearTimeout(updateTimer);
-  updateTimer = setTimeout(showQuestionnaire, 150);
+  scheduleRender();
+});
+showAllButton.addEventListener('click', () => {
+  showAll = !showAll;
+  showQuestionnaire();
 });
 
 async function loadI20(file) {
@@ -559,19 +525,6 @@ i20Remove.addEventListener('click', () => {
   showQuestionnaire();
 });
 
-const isPdfFile = (file) => /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
-const isTextFile = (file) => /\.(txt|json)$/i.test(file.name)
-  || file.type === 'text/plain' || file.type === 'application/json';
-
-function routeFile(file) {
-  if (isPdfFile(file)) return loadI20(file);
-  if (isTextFile(file)) {
-    if (!i20Record && !i20Request) i20Message = '';
-    return loadQuestionnaire(file);
-  }
-  setStatus('Поддерживаются файлы TXT, JSON и PDF.', true);
-}
-
 function hasFiles(event) {
   return Array.from(event.dataTransfer?.types || []).includes('Files');
 }
@@ -595,11 +548,10 @@ function allowDrop(button) {
     event.preventDefault();
     button.classList.remove('is-drop');
     const file = event.dataTransfer?.files?.[0];
-    if (file) routeFile(file);
+    if (file) loadI20(file);
   });
 }
 
-allowDrop(document.getElementById('choose-file'));
 allowDrop(document.getElementById('choose-i20'));
 
 for (const type of ['dragover', 'drop']) {

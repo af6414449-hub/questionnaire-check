@@ -666,6 +666,32 @@ const dates = (label, stem, withDte = false) => [
 ];
 
 const ceacRepeatingRows = {
+  DListAlias: [['tbxSURNAME', 'Other Surnames Used'], ['tbxGIVEN_NAME', 'Other Given Names Used']],
+  dtlOTHER_NATL: [['ddlOTHER_NATL'], ['rblOTHER_PPT_IND'], ['tbxOTHER_PPT_NUM']],
+  dtlOthPermResCntry: [['ddlOthPermResCntry']],
+  dlPrincipalAppTravel: [
+    ['ddlPurposeOfTrip'], ['ddlOtherPurpose'],
+    ['tbxPrincipleAppSurname', 'Principal Applicant Information: Surnames'],
+    ['tbxPrincipleAppGivenName', 'Principal Applicant Information: Given Names'],
+  ],
+  dtlTravelLoc: [['tbxSPECTRAVEL_LOCATION', 'Location']],
+  dlTravelCompanions: [['tbxSurname'], ['tbxGivenName'], ['ddlTCRelationship']],
+  dtlPREV_US_VISIT: [
+    ['ddlPREV_US_VISIT_DTEDay', 'Date Arrived: Day'], ['ddlPREV_US_VISIT_DTEMonth', 'Date Arrived: Month'],
+    ['tbxPREV_US_VISIT_DTEYear', 'Date Arrived: Year'], ['tbxPREV_US_VISIT_LOS'], ['ddlPREV_US_VISIT_LOS_CD'],
+  ],
+  dtlUS_DRIVER_LICENSE: [['tbxUS_DRIVER_LICENSE'], ['ddlUS_DRIVER_LICENSE_STATE']],
+  dtlAddPhone: [['tbxAddPhoneInfo']],
+  dtlAddEmail: [['tbxAddEmailInfo']],
+  dtlSocial: [['ddlSocialMedia'], ['tbxSocialMediaIdent']],
+  dtlAddSocial: [['tbxAddSocialPlat'], ['tbxAddSocialHand']],
+  DListSpouse: [
+    ['tbxSURNAME'], ['tbxGIVEN_NAME'], ...dates('Date of Birth', 'DOB'),
+    ['ddlSpouseNatDropDownList'], ['tbxSpousePOBCity'], ['ddlSpousePOBCountry'],
+    ['ddlDomDay', 'Date of Marriage: Day'], ['ddlDomMonth', 'Date of Marriage: Month'], ['txtDomYear', 'Date of Marriage: Year'],
+    ['ddlDomEndDay', 'Date Marriage Ended: Day'], ['ddlDomEndMonth', 'Date Marriage Ended: Month'],
+    ['txtDomEndYear', 'Date Marriage Ended: Year'], ['tbxHowMarriageEnded'], ['ddlMarriageEnded_CNTRY'],
+  ],
   dtlLostPPT: [
     ['tbxLOST_PPT_NUM', 'Lost Passport/Travel Document Number'], ['cbxLOST_PPT_NUM_UNKN_IND', 'Lost Passport Number: Do Not Know'],
     ['ddlLOST_PPT_NATL', 'Country/Authority that Issued the Lost Passport/Travel Document'],
@@ -711,6 +737,45 @@ const ceacRepeatingRows = {
 };
 
 const ceacPageRows = {
+  1: [
+    ['tbxAPP_SURNAME'], ['tbxAPP_GIVEN_NAME'], ['tbxAPP_FULL_NAME_NATIVE'],
+    ['rblOtherNames'], ['DListAlias'],
+    ['rblTelecodeQuestion'], ['tbxAPP_TelecodeSURNAME', 'Telecode Surnames'], ['tbxAPP_TelecodeGIVEN_NAME', 'Telecode Given Names'],
+    ['ddlAPP_GENDER'], ['ddlAPP_MARITAL_STATUS'], ['tbxOtherMaritalStatus', 'Other Marital Status: Explain'],
+    ...dates('Date of Birth', 'DOB'), ['tbxAPP_POB_CITY'], ['tbxAPP_POB_ST_PROVINCE'], ['ddlAPP_POB_CNTRY'],
+  ],
+  2: [
+    ['ddlAPP_NATL'], ['rblAPP_OTH_NATL_IND'], ['dtlOTHER_NATL'], ['rblPermResOtherCntryInd'], ['dtlOthPermResCntry'],
+    ['tbxAPP_NATIONAL_ID'], ['tbxAPP_SSN1'], ['tbxAPP_SSN2'], ['tbxAPP_SSN3'], ['tbxAPP_TAX_ID'],
+  ],
+  3: [
+    ['dlPrincipalAppTravel'], ['rblSpecificTravel'],
+    ...dates('Date of Arrival in U.S.', 'ARRIVAL_US', true), ['tbxARRIVAL_US_DTEYear'], ['tbxArriveFlight'], ['tbxArriveCity'],
+    ...dates('Date of Departure from U.S.', 'DEPARTURE_US', true), ['tbxDEPARTURE_US_DTEYear'], ['tbxDepartFlight'], ['tbxDepartCity'],
+    ['dtlTravelLoc'], ...dates('Intended Date of Arrival', 'TRAVEL', true), ['tbxTRAVEL_DTEYear'], ['tbxTRAVEL_LOS'], ['ddlTRAVEL_LOS_CD'],
+    ['tbxStreetAddress1'], ['tbxStreetAddress2'], ['tbxCity'], ['ddlTravelState'], ['tbZIPCode'],
+    ['ddlWhoIsPaying'], ['tbxPayerSurname'], ['tbxPayerGivenName'], ['tbxPayingCompany'], ['tbxPayerPhone'],
+    ['tbxPAYER_EMAIL_ADDR'], ['ddlPayerRelationship'], ['tbxCompanyRelation'], ['rblPayerAddrSameAsInd'],
+    ['tbxPayerStreetAddress1'], ['tbxPayerStreetAddress2'], ['tbxPayerCity'], ['tbxPayerStateProvince'],
+    ['tbxPayerPostalZIPCode'], ['ddlPayerCountry'],
+  ],
+  4: [['rblOtherPersonsTravelingWithYou'], ['rblGroupTravel'], ['tbxGroupName', 'Group Name'], ['dlTravelCompanions']],
+  5: [
+    ['rblPREV_US_TRAVEL_IND'], ['dtlPREV_US_VISIT'], ['rblPREV_US_DRIVER_LIC_IND'], ['dtlUS_DRIVER_LICENSE'],
+    ['rblPREV_VISA_IND'], ...dates('Date Last Visa Was Issued', 'PREV_VISA_ISSUED_DTE'), ['tbxPREV_VISA_FOIL_NUMBER'],
+    ['rblPREV_VISA_SAME_TYPE_IND'], ['rblPREV_VISA_SAME_CNTRY_IND'], ['rblPREV_VISA_TEN_PRINT_IND'],
+    ['rblPREV_VISA_LOST_IND'], ['tbxPREV_VISA_LOST_YEAR'], ['tbxPREV_VISA_LOST_EXPL', 'Lost or Stolen Visa: Explain'],
+    ['rblPREV_VISA_CANCELLED_IND'], ['tbxPREV_VISA_CANCELLED_EXPL', 'Cancelled or Revoked Visa: Explain'],
+    ['rblPREV_VISA_REFUSED_IND'], ['tbxPREV_VISA_REFUSED_EXPL', 'Visa or Admission Refusal: Explain'],
+    ['rblIV_PETITION_IND'], ['tbxIV_PETITION_EXPL', 'Immigrant Petition: Explain'],
+  ],
+  6: [
+    ['tbxAPP_ADDR_LN1'], ['tbxAPP_ADDR_LN2'], ['tbxAPP_ADDR_CITY'], ['tbxAPP_ADDR_STATE'], ['tbxAPP_ADDR_POSTAL_CD'], ['ddlCountry'],
+    ['rblMailingAddrSame'], ['tbxMAILING_ADDR_LN1'], ['tbxMAILING_ADDR_LN2'], ['tbxMAILING_ADDR_CITY'],
+    ['tbxMAILING_ADDR_STATE'], ['tbxMAILING_ADDR_POSTAL_CD'], ['ddlMailCountry'],
+    ['tbxAPP_HOME_TEL'], ['tbxAPP_MOBILE_TEL'], ['tbxAPP_BUS_TEL'], ['rblAddPhone'], ['dtlAddPhone'],
+    ['tbxAPP_EMAIL_ADDR'], ['rblAddEmail'], ['dtlAddEmail'], ['dtlSocial'], ['rblAddSocial'], ['dtlAddSocial'],
+  ],
   7: [
     ['ddlPPT_TYPE'], ['tbxPptOtherExpl', 'Other Passport/Travel Document Type: Explain'],
     ['tbxPPT_NUM'], ['tbxPPT_BOOK_NUM'], ['cbexPPT_BOOK_NUM_NA', 'Passport Book Number: Does Not Apply'],
@@ -723,7 +788,8 @@ const ceacPageRows = {
   8: [
     ['tbxUS_POC_SURNAME', 'Contact Person: Surnames'], ['tbxUS_POC_GIVEN_NAME', 'Contact Person: Given Names'],
     ['cbxUS_POC_NAME_NA', 'Contact Person: Do Not Know'],
-    ['tbxUS_POC_ORG_NAME', 'Organization Name'], ['cbxUS_POC_ORG_NA_IND', 'Organization Name: Do Not Know'],
+    ['tbxUS_POC_ORGANIZATION', 'Organization Name'], ['tbxUS_POC_ORG_NAME', 'Organization Name'],
+    ['cbxUS_POC_ORG_NA_IND', 'Organization Name: Do Not Know'],
     ['ddlUS_POC_REL_TO_APP'], ['tbxUS_POC_ADDR_LN1'], ['tbxUS_POC_ADDR_LN2'], ['tbxUS_POC_ADDR_CITY'],
     ['ddlUS_POC_ADDR_STATE'], ['tbxUS_POC_ADDR_POSTAL_CD'], ['tbxUS_POC_HOME_TEL'],
     ['tbxUS_POC_EMAIL_ADDR', 'Email Address'], ['cbexUS_POC_EMAIL_ADDR_NA', 'Email Address: Does Not Apply'],
@@ -746,8 +812,9 @@ const ceacPageRows = {
     ['cbexSPOUSE_POB_CITY_NA', "Spouse's City of Birth: Do Not Know"],
     ['ddlSpousePOBCountry', "Spouse's Country/Region of Birth"], ['ddlSpouseAddressType'],
   ],
+  11: [['tbxNumberOfPrevSpouses'], ['DListSpouse']],
   12: [
-    ['ddlPresentOccupation'], ['tbxOtherOccupation', 'Other Occupation: Specify'], ['tbxEmpSchName'],
+    ['ddlPresentOccupation'], ['tbxExplainOtherPresentOccupation', 'Present Occupation: Explain'], ['tbxEmpSchName'],
     ['tbxEmpSchAddr1'], ['tbxEmpSchAddr2'], ['tbxEmpSchCity'], ['tbxWORK_EDUC_ADDR_STATE'],
     ['cbxWORK_EDUC_ADDR_STATE_NA', 'State/Province: Does Not Apply'],
     ['tbxWORK_EDUC_ADDR_POSTAL_CD'], ['cbxWORK_EDUC_ADDR_POSTAL_CD_NA', 'Postal Zone/ZIP Code: Does Not Apply'],
@@ -763,11 +830,17 @@ const ceacPageRows = {
     ['rblCLAN_TRIBE_IND', 'Do you belong to a clan or tribe?'], ['tbxCLAN_TRIBE_NAME', 'Clan or Tribe Name'],
     ['dtlLANGUAGES'], ['rblCOUNTRIES_VISITED_IND', 'Have you traveled to any countries/regions within the last five years?'],
     ['dtlCountriesVisited'], ['rblORGANIZATION_IND', 'Have you belonged to, contributed to, or worked for any professional, social, or charitable organization?'],
+    ['dtlORGANIZATIONS'],
     ['rblSPECIALIZED_SKILLS_IND', 'Do you have any specialized skills or training?'],
     ['tbxSPECIALIZED_SKILLS_EXPL', 'Specialized Skills or Training: Explain'],
     ['rblMILITARY_SERVICE_IND', 'Have you ever served in the military?'], ['dtlMILITARY_SERVICE'],
     ['rblINSURGENT_ORG_IND', 'Have you ever served in or been involved with a paramilitary unit, vigilante unit, rebel group, guerrilla group, or insurgent organization?'],
     ['tbxINSURGENT_ORG_EXPL', 'Involvement With Any of These Organizations: Explain'],
+  ],
+  16: [
+    ['tbxSevisID', 'SEVIS ID'], ['tbxPrincipalSevisID', 'Principal Applicant SEVIS ID'],
+    ['tbxNameOfSchool'], ['tbxSchoolCourseOfStudy'], ['tbxSchoolStreetAddress1'], ['tbxSchoolStreetAddress2'],
+    ['tbxSchoolCity'], ['ddlSchoolState'], ['tbxSchoolZIPCode'],
   ],
 };
 const indexCeacRows = (rows) => new Map(rows.map(([id, title], index) => [id, { index, title }]));
