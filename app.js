@@ -10,6 +10,7 @@ const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
 const sections = document.getElementById('sections');
 const activityTimeline = document.getElementById('activity-timeline');
+const securitySectionRank = 17;
 const showAllButton = document.getElementById('show-all');
 const downloadButton = document.getElementById('download-questionnaire');
 const copyButton = document.getElementById('copy-questionnaire');
@@ -442,6 +443,14 @@ function needsAttention(line) {
   return !line.hasAttribute('data-informational') && Boolean(line.textContent.trim());
 }
 
+function hasSectionFieldData(item) {
+  const edited = item.manual || item.value !== item.derived;
+  return item.match.entries.some(({ raw, answer }) => !ceacEmpty(raw ?? answer))
+    || (edited && !ceacEmpty(item.value))
+    || !ceacEmpty(item.i20?.value)
+    || Boolean(item.i20?.documentDates?.length);
+}
+
 function formatSsn(value) {
   const digits = value.replace(/\D/g, '').slice(0, 9);
   return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5)].filter(Boolean).join('-');
@@ -667,7 +676,7 @@ function showQuestionnaire() {
         + (needsListReview ? ' Перепроверьте список: разделите элементы запятыми и проверьте количество.' : '');
       cell.append(line);
     }
-    if (rank >= 17) {
+    if (rank >= securitySectionRank) {
       securityRows.push(...rows);
       continue;
     }
@@ -675,7 +684,7 @@ function showQuestionnaire() {
     const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
     sections.append(section);
   }
-  if (securityRows.length) sections.append(sectionTable(17, 'Security', securityRows, openSections.has(17)));
+  if (securityRows.length) sections.append(sectionTable(securitySectionRank, 'Security', securityRows, openSections.has(securitySectionRank)));
   const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
     if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);
@@ -693,12 +702,18 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   });
+  const sectionsWithData = new Set();
+  for (const [rank, items] of commentRows) {
+    if ([...items.values()].some(hasSectionFieldData)) sectionsWithData.add(Math.min(rank, securitySectionRank));
+  }
   const sectionNotes = [...sections.querySelectorAll('details[data-rank]')].map((section) => {
     const label = section.querySelector('summary').textContent;
+    const rank = Number(section.dataset.rank);
     const fields = new Set();
     for (const cell of section.querySelectorAll('tr:not(.is-inactive) > td.comment')) {
       if ([...cell.children].some(needsAttention)) {
-        fields.add(summaryFieldName(section.dataset.rank, cell.parentElement));
+        if (!sectionsWithData.has(rank)) return { label, fields: ['весь блок'] };
+        fields.add(summaryFieldName(rank, cell.parentElement));
       }
     }
     return { label, fields: [...fields] };
