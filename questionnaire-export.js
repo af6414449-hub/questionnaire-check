@@ -40,6 +40,12 @@ function answerForQuestion(items) {
   const part = (key, group = items) => group.find((item) => item.match.binding.part === key);
   const datePart = (key) => items.find((item) => itemPart(item.match.binding) === key)?.value || '';
   const mode = items[0].match.binding.mode;
+  const participation = byMode('organization-answer');
+  if (participation) {
+    if (participation.value !== 'Y') return yesNo(participation.value);
+    const details = byMode('organization-details')?.value ?? organizationParticipationDetails(participation.answers[0]);
+    return details ? 'Да, ' + details : 'Да';
+  }
   if (byMode('past-us-visit')) {
     return orderedAnswers(items, 'visitIndex', (group) => {
       const read = (key) => part(key, group)?.value || '';

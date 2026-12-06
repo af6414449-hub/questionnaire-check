@@ -83,6 +83,15 @@ function getMapTranslator() {
   return preparation.promise;
 }
 
+async function translateQuestionnaireText(engine, job, signal) {
+  if (!job.protectQuotedNames) return engine.translate(job.source, { signal });
+  const parts = job.source.split(questionnaireQuotedName);
+  for (let index = 0; index < parts.length; index += 2) {
+    if (/[а-яё]/iu.test(parts[index])) parts[index] = await engine.translate(parts[index].trim(), { signal });
+  }
+  return parts.map((part) => part.trim()).filter(Boolean).join(' ');
+}
+
 function startMapTranslation(job, state) {
   if (job.started) return;
   job.started = true;
@@ -94,7 +103,7 @@ function startMapTranslation(job, state) {
       job.translating = true;
       job.refresh();
       return runMapTranslationStep(
-        (signal) => engine.translate(job.source, { signal }), 25000, 'Перевод занял больше 25 секунд.',
+        (signal) => translateQuestionnaireText(engine, job, signal), 25000, 'Перевод занял больше 25 секунд.',
       );
     });
     mapTranslationQueue = translation.catch(() => {});

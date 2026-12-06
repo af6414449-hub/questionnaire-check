@@ -149,7 +149,8 @@ const questionnaireBindings = {
     tbxCLAN_TRIBE_NAME: '@289',
     'dtlLANGUAGES/ctl00/tbxLANGUAGE_NAME': ['@290', 'single-item', undefined, /языками/i],
     'dtlCountriesVisited/ctl00/ddlCOUNTRIES_VISITED': ['14.2', 'single-country'],
-    rblORGANIZATION_IND: ['14.3', 'default-no'],
+    rblORGANIZATION_IND: ['14.3', 'organization-answer'],
+    'dtlORGANIZATIONS/ctl00/tbxORGANIZATION_NAME': ['14.3', 'organization-details'],
     rblSPECIALIZED_SKILLS_IND: '14.4', tbxSPECIALIZED_SKILLS_EXPL: '@294',
     rblMILITARY_SERVICE_IND: ['14.5', 'default-no'],
     'dtlMILITARY_SERVICE/ctl00/ddlMILITARY_SVC_CNTRY': ['14.5.1', 'country'],
@@ -513,6 +514,19 @@ function splitVisaLoss(value) {
   return { year: found[1], explanation: [prefix, after].filter(Boolean).join(' ').trim() };
 }
 
+function organizationParticipation(value) {
+  const text = String(value ?? '').trim();
+  if (ceacEmpty(text) || /^(?:нет|no|n)[.!?]*$/iu.test(text)) return 'N';
+  return /^y[.!?]*$/iu.test(text) || [...text].length > 1 ? 'Y' : 'N';
+}
+
+function organizationParticipationDetails(value) {
+  if (organizationParticipation(value) !== 'Y') return '';
+  return String(value).trim().replace(/^(?:да|yes|y)(?=$|[\s,.:;!?—–-])[\s,.:;!?—–-]*/iu, '');
+}
+
+const questionnaireQuotedName = /(«[^»]+»|“[^”]+”|"[^"]+")/gu;
+
 function normalizeQuestionnaireValue(field, answers, binding = {}) {
   const { mode, part } = binding;
   const present = answers.filter((answer) => !emptyQuestionnaireAnswer(answer)).map((answer) => answer.trim());
@@ -527,6 +541,8 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   }
   const value = present[0] ?? '';
   const key = questionnaireKeyText(value);
+  if (mode === 'organization-answer') return organizationParticipation(value);
+  if (mode === 'organization-details') return organizationParticipationDetails(value);
   if (mode === 'national-id') {
     return value.replace(/№/g, ' ').normalize('NFKC')
       .replace(/\p{Script=Cyrillic}+/gu, ' ')
@@ -1955,7 +1971,14 @@ function questionnaireMatch(field, historyOrder, reviewEntries) {
   const binding = findQuestionnaireBinding(field, section, sourceControl);
   if (!binding) return manual;
   if (binding.dateKey) binding.partialDate = rule?.date;
-  if (section === 13 && historySlot(control)) binding.historySource = sourceControl;
+  const destination = section === 13 && historySlot(control);
+  if (destination) {
+    binding.historySource = sourceControl;
+    if (binding.dateKey) {
+      // Source controls follow the original record; date keys group the displayed row.
+      binding.dateKey = historySlotPrefix(destination[1], Number(destination[2])) + binding.dateKey.split('/').at(-1);
+    }
+  }
   if (binding.mode === 'always-no') return { binding, entries: [] };
   const entries = questionnaireEntriesFor(section === 15 ? { ...binding, numberOnly: true } : binding, reviewEntries);
   if (!entries.every(Boolean)) return null;
@@ -2307,13 +2330,19 @@ function questionnaireTextValue(field, binding, source, state) {
   const exact = ['passport-number', 'phone', 'national-id', 'ssn', 'driver-license', 'list-phone', 'list-email', 'list-social-handle'].includes(binding?.mode)
     || /email|(?:tel|phone|telecode|postal(?:_cd)?|zip(?:code)?|ssn|passport.*(?:no|num)|PPT_(?:BOOK_)?NUM|FULL_NAME_NATIVE|_ID)(?:_\d+)?$/i.test(control);
   if (!source || !ordinaryText || exact || field.options?.length) return { value: source };
+  const organizationDetails = binding?.mode === 'organization-details';
+  if (organizationDetails) {
+    source = source.replace(questionnaireQuotedName,
+      (quoted) => quoted[0] + romanizeRussianForQuestionnaire(quoted.slice(1, -1)) + quoted.at(-1));
+  }
   const streetLine = control.match(ds160StreetLine)?.[1];
   const province = ds160ProvinceField.test(control) || /state\s*\/\s*province/i.test(field.title || '');
   const currentSchool = isCurrentSchoolName(control, source, state);
   const employerName = !currentSchool && /(?:^|\/)(?:tbEmployerName|tbxEmpSchName)(?:_\d+)?$/i.test(control);
   const employerText = employerName ? englishEmployerName(source) : source;
   const untranslatedLanguage = binding?.mode === 'list-language' && /(?:(?!\p{Script=Latin})\p{L})/u.test(source);
-  if (employerName || (!untranslatedLanguage && !prefersQuestionnaireTranslation(field, source, control, currentSchool))) {
+  const translateOrganization = organizationDetails && ceacCyrillic.test(source);
+  if (employerName || (!translateOrganization && !untranslatedLanguage && !prefersQuestionnaireTranslation(field, source, control, currentSchool))) {
     const english = englishTextForQuestionnaire(employerText, control, streetLine);
     const value = normalizeCeacText(english, streetLine, province);
     return { value, operation: value !== source ? 'translit' : undefined };
@@ -2324,7 +2353,8 @@ function questionnaireTextValue(field, binding, source, state) {
   if (saved?.revision === revision && saved.source === source && saved.text) {
     return { value: normalizeCeacText(saved.text, streetLine, province), operation: 'translation' };
   }
-  return { value: binding?.mode === 'occupation-explanation' ? source : '', pendingTranslation: { key, source, revision } };
+  return { value: binding?.mode === 'occupation-explanation' ? source : '',
+    pendingTranslation: { key, source, revision, protectQuotedNames: translateOrganization } };
 }
 
 
