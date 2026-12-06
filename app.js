@@ -619,7 +619,6 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   });
-  renderActivityTimeline(activityTimeline, timeline);
   yesNoComments(commentRows, commentContexts, (rank, control, message) => {
     const cell = commentCells.get(rank + '|' + control);
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
@@ -627,6 +626,14 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   });
+  const sectionNotes = [...groups].map(([rank, { label }]) => {
+    const messages = [...commentCells.entries()]
+      .filter(([key]) => key.startsWith(rank + '|'))
+      .flatMap(([, cell]) => [...cell.querySelectorAll('div')].map((line) => line.textContent.trim()))
+      .filter(Boolean);
+    return { label, messages: [...new Set(messages)] };
+  });
+  renderActivityTimeline(activityTimeline, timeline, sectionNotes);
   renderedQuestionnaire ||= sections.childElementCount > 0;
   showAllButton.hidden = !totalRows;
   downloadButton.hidden = !totalRows;

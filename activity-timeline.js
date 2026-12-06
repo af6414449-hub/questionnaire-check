@@ -10,10 +10,13 @@ function durationText(start, end) {
   return months + ' мес. ' + days + ' дн.';
 }
 
-export function renderActivityTimeline(container, timeline) {
+export function renderActivityTimeline(container, timeline, sectionNotes = []) {
   container.replaceChildren();
   container.hidden = !timeline;
   if (!timeline) return;
+  container.open = true;
+  const content = document.createElement('div');
+  content.className = 'activity-content';
   const { today, boundary, fiveYearBoundary = boundary, notes, gaps } = timeline;
   const periods = timeline.segments
     .map(({ start, end, kind, name }) => ({ start: start.earliest, end: Math.min(end.latest, today), kind, name }))
@@ -24,7 +27,9 @@ export function renderActivityTimeline(container, timeline) {
   const percent = (time) => (time - scaleStart) / span * 100;
   const heading = document.createElement('h2');
   heading.textContent = 'Работа и учёба';
-  container.append(heading);
+  const summary = document.createElement('summary');
+  summary.textContent = 'Работа и учёба';
+  container.append(summary, content);
 
   if (periods.length || gaps.length) {
     const kinds = new Set(periods.map(({ kind }) => kind));
@@ -37,7 +42,7 @@ export function renderActivityTimeline(container, timeline) {
       label.textContent = kindLabels[kind];
       legend.append(label);
     }
-    container.append(legend);
+    content.append(legend);
     const scroll = document.createElement('div');
     scroll.className = 'activity-scroll';
     const grid = document.createElement('div');
@@ -92,7 +97,7 @@ export function renderActivityTimeline(container, timeline) {
     }
     if (gaps.length) row('gap', '', gaps);
     scroll.append(grid);
-    container.append(scroll);
+    content.append(scroll);
   }
   const messages = [...new Set(notes)];
   messages.push(...gaps.map(({ start, end, message }) => formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + durationText(start, end) + ' · ' + message));
@@ -104,6 +109,15 @@ export function renderActivityTimeline(container, timeline) {
       item.textContent = message;
       list.append(item);
     }
-    container.append(list);
+    content.append(list);
+  }
+  for (const { label, messages } of sectionNotes) {
+    if (!messages.length) continue;
+    const line = document.createElement('p');
+    line.className = 'activity-section-note';
+    line.innerHTML = '<strong></strong> ';
+    line.querySelector('strong').textContent = label + ':';
+    line.append(document.createTextNode(messages.join(' · ')));
+    content.append(line);
   }
 }

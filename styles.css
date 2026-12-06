@@ -98,8 +98,10 @@ td.comment div + div { margin-top: 4px; }
 .comment-action:hover { background: #eaf3f7; }
 .edit textarea.shared-list-input { field-sizing: content; min-height: 3.5em; }
 .translation-status { margin-top: 4px; color: var(--muted); font-size: 12px; }
-#activity-timeline { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: white; }
-#activity-timeline h2 { display: inline-block; margin: 0 10px 0 0; font-size: 15px; }
+#activity-timeline { margin-top: 10px; padding: 0 12px 10px; border: 1px solid var(--border); border-radius: 9px; background: white; }
+#activity-timeline > summary { margin: 0 -12px 8px; padding: 10px 12px; font-size: 15px; }
+#activity-timeline[open] > summary { border-bottom: 1px solid var(--border); }
+#activity-timeline h2 { display: none; }
 .activity-window { display: inline-block; margin: 0; color: var(--muted); font-size: 12px; }
 .activity-scroll { overflow-x: auto; }
 .activity-grid { display: grid; grid-template-columns: minmax(123px, .7fr) minmax(305px, 3fr); gap: 0 10px; align-items: center; }
@@ -117,3 +119,4 @@ td.comment div + div { margin-top: 4px; }
 .activity-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 11px; }
 .activity-legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; background: var(--activity-color, #377c9d); }
 .activity-notes { margin: 7px 0 0; padding-left: 18px; font-size: 12px; }
+.activity-section-note { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
