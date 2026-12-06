@@ -990,11 +990,14 @@ ceacRequirements(1, [
   ['tbxAPP_SURNAME', 'Фамилия по паспорту'], ['tbxAPP_GIVEN_NAME', 'Имя по паспорту'],
   ['tbxAPP_FULL_NAME_NATIVE', 'Полное имя на родном языке', 'cbexAPP_FULL_NAME_NATIVE_NA'],
   ['ddlAPP_GENDER', 'Пол'], ['ddlAPP_MARITAL_STATUS', 'Семейное положение'],
+  ['rblOtherNames', 'Использовались ли другие имена?'], ['rblTelecodeQuestion', 'Есть ли телекод имени?'],
   ['tbxAPP_POB_CITY', 'Город рождения'], ['tbxAPP_POB_ST_PROVINCE', 'Регион рождения', 'cbexAPP_POB_ST_PROVINCE_NA'],
   ['ddlAPP_POB_CNTRY', 'Страна рождения'],
 ]);
 ceacDateRequirements(1, 'DOB', 'Дата рождения', fullCeacDate);
-ceacRequirements(1, [['tbxAPP_TelecodeSURNAME', 'Телекод фамилии']], { when: ceacWhen('rblTelecodeQuestion') });
+ceacRequirements(1, [['tbxAPP_TelecodeSURNAME', 'Телекод фамилии'], ['tbxAPP_TelecodeGIVEN_NAME', 'Телекод имени']],
+  { when: ceacWhen('rblTelecodeQuestion') });
+ceacRequirements(1, [['tbxOtherMaritalStatus', 'Поясните семейное положение']], { when: ceacWhen('ddlAPP_MARITAL_STATUS', 'O') });
 ceacRequirements(1, withCeacRepeat('DListAlias', [['tbxSURNAME', 'Другая фамилия'], ['tbxGIVEN_NAME', 'Другое имя']]),
   { when: ceacAll(ceacWhen('rblOtherNames'), ceacRepeat(1, (c) => c.aliasCount)) });
 
@@ -1007,6 +1010,10 @@ ceacRequirements(2, [
 ]);
 ceacRequirements(2, withCeacRepeat('dtlOTHER_NATL', [['ddlOTHER_NATL', 'Другое гражданство']]),
   { when: ceacAll(ceacWhen('rblAPP_OTH_NATL_IND'), ceacRepeat()) });
+ceacRequirements(2, withCeacRepeat('dtlOTHER_NATL', [['rblOTHER_PPT_IND', 'Есть ли паспорт другого гражданства?']]),
+  { when: ceacAll(ceacWhen('rblAPP_OTH_NATL_IND'), ceacRepeat()) });
+ceacRequirements(2, withCeacRepeat('dtlOthPermResCntry', [['ddlOthPermResCntry', 'Страна постоянного резидентства']]),
+  { when: ceacAll(ceacWhen('rblPermResOtherCntryInd'), ceacRepeat()) });
 ceacRequirements(2, withCeacRepeat('dtlOTHER_NATL', [['tbxOTHER_PPT_NUM', 'Номер паспорта другого гражданства']]), {
   when: (context, control) => ceacAll(ceacWhen('rblAPP_OTH_NATL_IND'), ceacWhen(control.replace(/tbxOTHER_PPT_NUM$/, 'rblOTHER_PPT_IND')))(context),
 });
@@ -1022,7 +1029,10 @@ const sponsorAddress = (context) => {
 };
 ceacRequirements(3, [
   ['rblSpecificTravel', 'Есть ли конкретные планы поездки?'], ['ddlWhoIsPaying', 'Кто оплачивает поездку?'],
+  ['dlPrincipalAppTravel/ctl00/ddlPurposeOfTrip', 'Категория визы'],
 ]);
+ceacRequirements(3, [['dlPrincipalAppTravel/ctl00/ddlOtherPurpose', 'Подкатегория визы']],
+  { when: ({ get }) => Boolean(get('dlPrincipalAppTravel/ctl00/ddlPurposeOfTrip')) });
 ceacRequirements(3, withCeacRepeat('dlPrincipalAppTravel', [
   ['tbxPrincipleAppSurname', 'Фамилия основного заявителя'], ['tbxPrincipleAppGivenName', 'Имя основного заявителя'],
 ]), { when: ceacForVisa('F2') });
@@ -1054,6 +1064,7 @@ ceacRequirements(3, [
 ceacRequirements(3, [['tbxPayerStreetAddress2', 'Квартира или строка 2 адреса плательщика']], { when: sponsorAddress, optional: true });
 
 const withCompanions = ceacWhen('rblOtherPersonsTravelingWithYou');
+ceacRequirements(4, [['rblOtherPersonsTravelingWithYou', 'Есть ли попутчики?']]);
 ceacRequirements(4, [['rblGroupTravel', 'Вы едете в составе группы или организации?']], { when: withCompanions });
 ceacRequirements(4, [['tbxGroupName', 'Название группы или организации']], { when: ceacAll(withCompanions, ceacWhen('rblGroupTravel')) });
 ceacRequirements(4, withCeacRepeat('dlTravelCompanions', [
@@ -1083,8 +1094,10 @@ ceacRequirements(6, [
   ['tbxAPP_ADDR_STATE', 'Регион проживания', 'cbexAPP_ADDR_STATE_NA'],
   ['tbxAPP_ADDR_POSTAL_CD', 'Индекс места проживания', 'cbexAPP_ADDR_POSTAL_CD_NA'], ['ddlCountry', 'Страна проживания'],
   ['tbxAPP_HOME_TEL', 'Основной телефон'], ['tbxAPP_MOBILE_TEL', 'Дополнительный телефон', 'cbexAPP_MOBILE_TEL_NA'],
-  ['tbxAPP_BUS_TEL', 'Рабочий телефон', 'cbexAPP_BUS_TEL_NA'], ['tbxAPP_EMAIL_ADDR', 'Электронная почта'],
+  ['tbxAPP_EMAIL_ADDR', 'Электронная почта'], ['rblMailingAddrSame', 'Совпадает ли почтовый адрес с домашним?'],
+  ['rblAddPhone', 'Есть ли другие телефоны?'], ['rblAddEmail', 'Есть ли другие адреса электронной почты?'],
 ]);
+ceacRequirements(6, [['tbxAPP_BUS_TEL', 'Рабочий телефон', 'cbexAPP_BUS_TEL_NA']], { optional: true });
 ceacRequirements(6, [
   ['tbxMAILING_ADDR_LN1', 'Почтовый адрес'], ['tbxMAILING_ADDR_CITY', 'Город почтового адреса'],
   ['tbxMAILING_ADDR_STATE', 'Регион почтового адреса', 'cbexMAILING_ADDR_STATE_NA'],
@@ -1107,9 +1120,10 @@ ceacRequirements(6, withCeacRepeat('dtlSocial', [['tbxSocialMediaIdent', 'Имя
 });
 
 ceacRequirements(7, [
-  ['tbxPPT_NUM', 'Номер паспорта'], ['tbxPPT_BOOK_NUM', 'Номер паспортной книжки', 'cbexPPT_BOOK_NUM_NA'],
-  ['tbxPPT_ISSUED_IN_CITY', 'Город выдачи паспорта'],
+  ['ddlPPT_TYPE', 'Тип паспорта'], ['tbxPPT_NUM', 'Номер паспорта'],
+  ['tbxPPT_ISSUED_IN_CITY', 'Город выдачи паспорта'], ['rblLOST_PPT_IND', 'Был ли утрачен паспорт?'],
 ]);
+ceacRequirements(7, [['tbxPPT_BOOK_NUM', 'Номер паспортной книжки', 'cbexPPT_BOOK_NUM_NA']], { optional: true });
 ceacDateRequirements(7, 'PPT_ISSUED', 'Дата выдачи паспорта', fullCeacDate, { style: 'dte' });
 ceacDateRequirements(7, 'PPT_EXPIRE', 'Дата окончания паспорта', fullCeacDate, { style: 'dte', exception: 'cbxPPT_EXPIRE_NA' });
 ceacRequirements(7, withCeacRepeat('dtlLostPPT', [
@@ -1384,10 +1398,15 @@ function ceacSocialAccounts(value) {
   });
 }
 
+function ceacSocialIdentifier(value) {
+  return /^(?:https?:\/\/)?(?:(?:www|m)\.)?instagram\.com(?:[/?#]|$)/i.test(value)
+    ? value.split('?')[0] : value;
+}
+
 function ceacListValue(value, mode, index, field) {
   if (mode.startsWith('list-social-')) {
     const account = ceacSocialAccounts(value).filter(Boolean)[index];
-    return (mode === 'list-social-handle' ? account?.url : account?.platform) || '';
+    return (mode === 'list-social-handle' ? ceacSocialIdentifier(account?.url || '') : account?.platform) || '';
   }
   const item = ceacListItems(value, mode, field)[index] || '';
   if (mode === 'list-phone') return ceacPhoneCandidate(item);
@@ -1650,6 +1669,8 @@ function reviewCeacConflicts(byPage, contexts, mark, check, source) {
     ['dtlAddPhone', '@138', 6, 'list-phone'], ['dtlAddEmail', '@141', 6, 'list-email'], ['dtlSocial', '5.7.1', 6, 'social'],
     ['dtlLANGUAGES', '@290', 14, 'list-language'], ['dtlCountriesVisited', '14.2', 14, 'list-country'],
   ]) {
+    if (prefix === 'dtlAddPhone' && at(6, 'rblAddPhone') !== 'Y'
+        || prefix === 'dtlAddEmail' && at(6, 'rblAddEmail') !== 'Y') continue;
     const group = byPage.get(rank);
     const control = [...(group?.keys() || [])].find((item) => item.startsWith(prefix + '/'));
     const items = mode === 'social' ? ceacSocialAccounts(source(ref)) : ceacListItems(source(ref), mode, group?.get(control));

@@ -12,7 +12,9 @@ const i20Status = document.getElementById('i20-status');
 const i20Remove = document.getElementById('remove-i20');
 const i20Choice = document.getElementById('i20-choice');
 const i20Page = document.getElementById('i20-page');
+const draftStatus = document.getElementById('draft-status');
 const baseFields = ceacCatalogFields([]);
+const draftKey = 'ds160-questionnaire-draft-v1';
 let activeSource;
 let adjustments = {};
 let updateTimer;
@@ -24,6 +26,56 @@ let i20Request;
 let i20Message = '';
 const fieldUndo = [];
 let typingField;
+
+function saveDraft() {
+  try {
+    if (!activeSource && !i20Record) {
+      sessionStorage.removeItem(draftKey);
+    } else {
+      const edits = Object.fromEntries(Object.entries(adjustments).filter(([key]) => key.startsWith('ds160-adjustment:')));
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        source: activeSource, entries: questionnaireEntries, edits, i20: i20Record,
+      }));
+    }
+    draftStatus.textContent = '';
+  } catch {
+    try { sessionStorage.removeItem(draftKey); } catch {}
+    draftStatus.textContent = 'Браузер не смог сохранить черновик для восстановления после перезагрузки.';
+  }
+}
+
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey));
+    if (!draft || typeof draft.source !== 'string' || !Array.isArray(draft.entries)) return;
+    sourceInput.value = activeSource = draft.source;
+    questionnaireEntries = draft.entries;
+    adjustments = draft.edits || {};
+    i20Record = draft.i20;
+  } catch {}
+}
+
+function resetI20() {
+  i20Request?.abort();
+  i20Request = undefined;
+  i20Record = undefined;
+  i20Message = '';
+}
+
+function syncSource() {
+  const source = sourceInput.value.replace(/^\uFEFF/, '');
+  if (source === activeSource) return;
+  resetI20();
+  updateI20Status();
+  activeSource = source;
+  questionnaireEntries = parseQuestionnaireSource(source, true);
+  adjustments = {};
+  fieldUndo.length = 0;
+  typingField = undefined;
+  for (const job of mapTranslationJobs.values()) clearTimeout(job.timer);
+  mapTranslationJobs.clear();
+  saveDraft();
+}
 
 function setStatus(message, isError = false) {
   status.textContent = message;
@@ -67,6 +119,7 @@ document.addEventListener('keydown', (event) => {
     if (key.startsWith('ds160-adjustment:')) delete adjustments[key];
   }
   for (const [key, edit] of previous.edits) adjustments[key] = edit;
+  saveDraft();
   showQuestionnaire();
 });
 
@@ -102,6 +155,7 @@ function editor({ key, label, value, options, multiline, maxLength, preserveValu
     rememberFieldEdit(key, isTyping);
     lastValue = input.value;
     change(input.value);
+    saveDraft();
   });
   return input;
 }
@@ -168,7 +222,7 @@ function socialLinksForRow(match, value) {
   const part = Number(match?.binding?.part || 0);
   const picked = [];
   const wanted = String(value || '').trim();
-  const account = accounts.find((item) => item.url === wanted);
+  const account = accounts.find((item) => ceacSocialIdentifier(item.url) === wanted);
   if (account) {
     const found = links.find((link) => link.url === account.url);
     if (found) picked.push(found);
@@ -190,7 +244,7 @@ function rowComments(items, match) {
   const comments = [];
   const duplicate = repeatedCeacText(value);
   if (duplicate) comments.push('В значении повторяется «' + duplicate + '». Проверьте.');
-  if (mode === 'phone' || mode === 'list-phone') {
+  if (items[0].field.type !== 'radio' && (mode === 'phone' || mode === 'list-phone')) {
     const note = ceacPhoneComment(value);
     if (note) comments.push(note);
   }
@@ -321,6 +375,7 @@ function updateI20Status(match = {}) {
   i20Page.onchange = () => {
     const number = Number(i20Page.value);
     i20Record.selection = match.candidates.some((page) => page.number === number) ? { key: match.key, number } : null;
+    saveDraft();
     showQuestionnaire();
   };
 }
@@ -341,14 +396,33 @@ function sectionTable(rank, label, rows, open) {
     th.textContent = label;
     header.append(th);
   }
-  table.createTBody().append(...rows);
+  if (rank === 15) {
+    let currentContact;
+    let body;
+    for (const row of rows) {
+      const contact = row.dataset.control.match(/^dtlStudentAddPOC\/ctl(\d+)\//)?.[1];
+      if (!body || contact !== currentContact) {
+        currentContact = contact;
+        body = table.createTBody();
+        if (contact != null) {
+          body.dataset.contact = String(Number(contact) + 1);
+          const heading = document.createElement('th');
+          heading.colSpan = 4;
+          heading.scope = 'rowgroup';
+          heading.textContent = 'Контакт ' + body.dataset.contact;
+          body.insertRow().append(heading);
+        }
+      }
+      body.append(row);
+    }
+  } else table.createTBody().append(...rows);
   wrap.append(table);
   section.append(heading, wrap);
   return section;
 }
 
 function showQuestionnaire() {
-  const source = sourceInput.value.replace(/^\uFEFF/, '');
+  syncSource();
   for (const section of sections.querySelectorAll('details')) {
     const rank = Number(section.dataset.rank);
     if (section.open) openSections.add(rank);
@@ -359,16 +433,7 @@ function showQuestionnaire() {
   const selection = editKey && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
   const scroll = editKey ? [active.scrollLeft, active.scrollTop] : null;
   sections.replaceChildren();
-  if (source !== activeSource) {
-    activeSource = source;
-    questionnaireEntries = parseQuestionnaireSource(source, true);
-    adjustments = {};
-    fieldUndo.length = 0;
-    typingField = undefined;
-    for (const job of mapTranslationJobs.values()) clearTimeout(job.timer);
-    mapTranslationJobs.clear();
-  }
-  if (!source.trim()) {
+  if (!activeSource.trim()) {
     showAllButton.hidden = true;
     updateI20Status();
     setStatus('');
@@ -434,7 +499,8 @@ function showQuestionnaire() {
       const derived = field.options.length ? option?.value ?? '' : computed.value || '';
       const key = adjustmentKey(field, match.binding.historySource);
       const manual = Boolean(state[key]);
-      const value = state[key]?.option ?? derived;
+      const edited = state[key]?.option ?? derived;
+      const value = /\/(?:tbxSocialMediaIdent|tbxAddSocialHand)$/.test(control) ? ceacSocialIdentifier(edited) : edited;
       const slot = control.match(/\/ctl(\d+)\//)?.[1];
       const inactive = Boolean(visibility && applies !== true)
         || (Number(slot) > 0 && applies !== true && !value && !manual);
@@ -488,8 +554,9 @@ function showQuestionnaire() {
     const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
     sections.append(section);
   }
-  reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message) => {
+  reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
     const cell = commentCells.get(rank + '|' + control);
+    if (missing) cell?.classList.add('is-missing-required');
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
     const line = document.createElement('div');
     line.textContent = message;
@@ -517,6 +584,7 @@ function showQuestionnaire() {
 }
 
 sourceInput.addEventListener('input', () => {
+  syncSource();
   scheduleRender();
 });
 showAllButton.addEventListener('click', () => {
@@ -525,6 +593,7 @@ showAllButton.addEventListener('click', () => {
 });
 
 async function loadI20(file) {
+  syncSource();
   i20Request?.abort();
   const controller = new AbortController();
   i20Request = controller;
@@ -540,6 +609,7 @@ async function loadI20(file) {
     if (!tables.length) throw Error('В PDF не найдены страницы формы I-20 с SEVIS ID.');
     i20Record = { name: file.name, tables };
     i20Message = '';
+    saveDraft();
   } catch (error) {
     if (signal.aborted) return;
     i20Message = error instanceof RangeError ? 'В PDF больше 30 страниц.'
@@ -556,10 +626,8 @@ i20File.addEventListener('change', () => {
   if (file) loadI20(file);
 });
 i20Remove.addEventListener('click', () => {
-  i20Request?.abort();
-  i20Request = undefined;
-  i20Record = undefined;
-  i20Message = '';
+  resetI20();
+  saveDraft();
   showQuestionnaire();
 });
 
@@ -591,6 +659,9 @@ function allowDrop(button) {
 }
 
 allowDrop(document.getElementById('choose-i20'));
+
+restoreDraft();
+showQuestionnaire();
 
 for (const type of ['dragover', 'drop']) {
   document.addEventListener(type, (event) => {

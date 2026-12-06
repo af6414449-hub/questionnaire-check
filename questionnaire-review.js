@@ -2,6 +2,10 @@
 export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, add) {
   const at = (rank, key) => rows.get(rank)?.get(key)?.value?.trim() || '';
   const source = (ref) => sourceQuestionnaireAnswer(state, ref, entries);
+  const missingRequired = new Set();
+  const missing = (rank, control, message) => {
+    if (missingRequired.has(rank + '|' + control)) add(rank, control, message, true);
+  };
   const mark = (id, _label, message) => {
     if (!id) return;
     const [rank, control] = id.split('|');
@@ -22,21 +26,25 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
       const exception = ceacExceptionControl(control, rule);
       const exempt = exception && raw.some(questionnaireOptionalPhone(control) ? questionnaireNoPhone : ceacNA);
       const validScope = !rule?.when || rule.when(contexts.get(rank), control) === true;
+      const required = rule?.required ?? field.required;
+      const unanswered = required && validScope && !exempt && ceacEmpty(value) && !item.translation && !item.i20?.value;
+      if (unanswered) missingRequired.add(rank + '|' + control);
+      const freeText = !field.options?.length && field.type !== 'radio';
       if (ceacDateSourceProblem(match, state, field) && !item.manual && !exempt) {
-        add(rank, control, 'Сверьте дату в опроснике. Ожидается действительная календарная дата.');
-      } else if (rule?.required && validScope && !exempt && !value && !item.translation && !item.i20
+        add(rank, control, 'Сверьте дату в опроснике. Ожидается действительная календарная дата.', unanswered);
+      } else if (unanswered
           && !['tbxCURR_MONTHLY_SALARY', 'tbxExplainOtherPresentOccupation', 'tbxPREV_VISA_REFUSED_EXPL', 'ddlPayerRelationship'].includes(control)) {
-        add(rank, control, exception
+        missing(rank, control, exception
           ? 'Уточните значение или подтвердите, что поле не применимо либо данные неизвестны.'
-          : 'Уточните значение для этого поля.');
+          : 'Обязательное поле. Уточните значение.');
       }
       if (exempt) continue;
       const problem = ceacValueProblem(field, control, value);
       if (problem) add(rank, control, problem);
-      if (/email/i.test(control) && value && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/u.test(value)) {
+      if (freeText && /email/i.test(control) && value && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/u.test(value)) {
         add(rank, control, 'Проверьте формат email.');
       }
-      if (/(?:TEL|phone|tbxAddPhoneInfo)$/i.test(control) && !['phone', 'list-phone'].includes(match.binding.mode)) {
+      if (freeText && /(?:TEL|phone|tbxAddPhoneInfo)$/i.test(control) && !['phone', 'list-phone'].includes(match.binding.mode)) {
         add(rank, control, ceacPhoneComment(value));
       }
       if (/\/tbxSocialMediaIdent$/.test(control) && !value && raw.some((answer) => !ceacEmpty(answer) && !ceacNo(answer) && !ceacNA(answer))) {
@@ -48,11 +56,11 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   const occupation = at(12, 'ddlPresentOccupation');
   const occupationSource = source('11.1');
   if (occupation === 'O' && !at(12, 'tbxExplainOtherPresentOccupation')) {
-    add(12, 'tbxExplainOtherPresentOccupation', 'Уточните у клиента фактический род деятельности и профессию.');
+    missing(12, 'tbxExplainOtherPresentOccupation', 'Уточните у клиента фактический род деятельности и профессию.');
   } else if (occupation === 'O' && !ceacEmpty(occupationSource)) {
     add(12, 'ddlPresentOccupation', 'Сверьте категорию и пояснение по описанию деятельности клиента.');
   } else if (occupation === 'N' && !at(12, 'tbxExplainOtherPresentOccupation')) {
-    add(12, 'tbxExplainOtherPresentOccupation', 'Уточните, чем заявитель занимается в период без работы.');
+    missing(12, 'tbxExplainOtherPresentOccupation', 'Уточните, чем заявитель занимается в период без работы.');
   }
   if (ceacCyrillic.test(at(12, 'tbxExplainOtherPresentOccupation'))) {
     add(12, 'tbxExplainOtherPresentOccupation', 'Проверьте английский перевод пояснения перед переносом в DS-160.');
@@ -73,12 +81,13 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   }
   const salary = source('11.6');
   if (rows.get(12)?.has('tbxCURR_MONTHLY_SALARY') && !ceacNA(salary)) {
+    const salaryMissing = missingRequired.has('12|tbxCURR_MONTHLY_SALARY');
     if (/\b(?:annual|yearly)\b|(?:в год|годов|\/\s*год)/iu.test(salary)) {
-      add(12, 'tbxCURR_MONTHLY_SALARY', 'Указан годовой доход. Уточните месячную сумму в местной валюте.');
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Указан годовой доход. Уточните месячную сумму в местной валюте.', salaryMissing);
     } else if (!ceacEmpty(salary) && !monthlyIncomeAmount(salary)) {
-      add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните одну месячную сумму и валюту. В поле DS-160 нужна сумма цифрами.');
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните одну месячную сумму и валюту. В поле DS-160 нужна сумма цифрами.', salaryMissing);
     } else if (!at(12, 'tbxCURR_MONTHLY_SALARY')) {
-      add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните месячный доход и валюту либо применимость поля.');
+      add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните месячный доход и валюту либо применимость поля.', salaryMissing);
     } else if (!incomeCurrency.test(salary)) {
       add(12, 'tbxCURR_MONTHLY_SALARY', 'Подтвердите, что сумма указана в местной валюте за месяц.');
     }
@@ -86,10 +95,10 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
 
   const payer = at(3, 'ddlWhoIsPaying');
   if (payer === 'O' && !at(3, 'ddlPayerRelationship')) {
-    add(3, 'ddlPayerRelationship', 'Уточните, кем плательщик приходится заявителю.');
+    missing(3, 'ddlPayerRelationship', 'Уточните, кем плательщик приходится заявителю.');
   }
   if (at(5, 'rblPREV_VISA_REFUSED_IND') === 'Y' && !at(5, 'tbxPREV_VISA_REFUSED_EXPL')) {
-    add(5, 'tbxPREV_VISA_REFUSED_EXPL', 'Уточните дату, страну и категорию визы либо обстоятельства отказа во въезде.');
+    missing(5, 'tbxPREV_VISA_REFUSED_EXPL', 'Уточните дату, страну и категорию визы либо обстоятельства отказа во въезде.');
   }
   const socialDeclaration = source('5.7');
   if (!ceacEmpty(socialDeclaration) && !ceacNo(socialDeclaration) && !ceacNA(socialDeclaration)
@@ -225,7 +234,29 @@ function reviewContacts(rows, at, add) {
     workPhones.set(phone, employer);
   }
   const seenAddresses = new Set();
+  const applicantSurname = ceacAlnumText(at(1, 'tbxAPP_SURNAME'));
+  const applicantPhones = new Set();
+  const applicantEmails = new Set();
+  for (const control of rows.get(6)?.keys() ?? []) {
+    const value = at(6, control);
+    if (/^(?:tbxAPP_(?:HOME|MOBILE|BUS)_TEL|dtlAddPhone\/ctl\d+\/tbxAddPhoneInfo)$/.test(control)) {
+      applicantPhones.add(value.replace(/\D/g, ''));
+    }
+    if (/^(?:tbxAPP_EMAIL_ADDR|dtlAddEmail\/ctl\d+\/tbxAddEmailInfo)$/.test(control)) {
+      applicantEmails.add(value.toLowerCase());
+    }
+  }
+  applicantPhones.delete('');
+  applicantEmails.delete('');
   for (const control of rows.get(15)?.keys() ?? []) {
+    const value = at(15, control);
+    if (/\/tbxADD_POC_SURNAME$/.test(control) && applicantSurname && ceacAlnumText(value) === applicantSurname) {
+      add(15, control, 'Фамилия контакта совпадает с фамилией заявителя. Уточните, кем он ему приходится.');
+    } else if (/\/tbxADD_POC_TEL$/.test(control) && applicantPhones.has(value.replace(/\D/g, ''))) {
+      add(15, control, 'Телефон контакта совпадает с телефоном заявителя. Сверьте номер.');
+    } else if (/\/tbxADD_POC_EMAIL_ADDR$/.test(control) && applicantEmails.has(value.toLowerCase())) {
+      add(15, control, 'Email контакта совпадает с email заявителя. Сверьте адрес.');
+    }
     if (!/\/tbxADD_POC_ADDR_LN1$/.test(control)) continue;
     const prefix = control.replace(/tbxADD_POC_ADDR_LN1$/, '');
     const street = at(15, control);
