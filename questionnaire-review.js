@@ -153,7 +153,51 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   const timeline = reviewPeriods(rows, at, source, i20Match, add);
   timeline.notes.push(...activityNotes);
   reviewContacts(rows, at, add);
+  reviewAddressLines(rows, add);
   return timeline;
+}
+
+function addressWords(value) {
+  const words = new Map();
+  for (const token of value.normalize('NFKC').match(/[\p{L}\p{N}]+/gu) ?? []) {
+    const key = questionnaireKeyText(token);
+    if (!words.has(key)) words.set(key, { token, count: 0 });
+    words.get(key).count++;
+  }
+  return words;
+}
+
+function reviewAddressLines(rows, add) {
+  const format = (words) => words.map(({ token }) => '«' + token + '»').join(', ');
+  for (const [rank, items] of rows) {
+    const addresses = new Map();
+    for (const [control, { value }] of items) {
+      const line = control.match(ds160StreetLine)?.[1];
+      if (!line || ceacEmpty(value)) continue;
+      const words = addressWords(value);
+      addresses.set(control, words);
+      const repeats = [...words.values()].filter(({ count }) => count > 1);
+      if (!repeats.length) continue;
+
+      // The row already shows a repair or warning for a repeated phrase.
+      const phrase = ceacRepeatedFragment(value)?.phrase;
+      const covered = phrase ? addressWords(phrase) : new Map();
+      const additional = repeats.filter(({ token }) => !covered.has(questionnaireKeyText(token)));
+      if (additional.length) add(rank, control, 'В Line ' + line + ' повторяются ' + format(additional) + '. Проверьте адрес.');
+    }
+
+    for (const [control, words] of addresses) {
+      if (!control.endsWith('1')) continue;
+      const secondControl = control.slice(0, -1) + '2';
+      const second = addresses.get(secondControl);
+      if (!second) continue;
+      const shared = [...words].filter(([key]) => second.has(key)).map(([, word]) => word);
+      if (!shared.length) continue;
+      const message = 'В Line 1 и Line 2 повторяются ' + format(shared) + '. Проверьте адрес.';
+      add(rank, control, message);
+      add(rank, secondControl, message);
+    }
+  }
 }
 
 function reviewPeriods(rows, at, source, i20Match, add) {
