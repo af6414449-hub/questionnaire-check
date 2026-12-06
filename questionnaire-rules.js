@@ -2096,6 +2096,7 @@ function resolveQuestionnaireCandidate(field, match, answers, state = {}, entrie
   const control = questionnaireControl(field);
   if (answers.every(ceacEmpty)) {
     if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.hasEntries) return 'Y';
+    if (control === 'rblOtherEduc' && history?.dtlPrevEduc?.hasEntries) return 'Y';
     const fallback = ownChoice(blankQuestionnaireChoices, control);
     if (fallback) return fallback;
   }
@@ -2318,6 +2319,8 @@ function i20CalendarDate(value, american = false) {
 function i20ApplicantMatch(record, state, entries) {
   const tables = record?.tables || [];
   const keyName = (value) => questionnaireKeyText(value).normalize('NFKC').replace(/[‐‑–]/g, '-').replace(/\s*-\s*/g, '-');
+  const compactName = (value) => keyName(value).normalize('NFD')
+    .replace(/[\p{M}\s'’\-]/gu, '');
   const surname = keyName(sourceQuestionnaireAnswer(state, '1.2', entries));
   const given = keyName(sourceQuestionnaireAnswer(state, '1.3', entries));
   const key = JSON.stringify([surname, given]);
@@ -2325,9 +2328,13 @@ function i20ApplicantMatch(record, state, entries) {
     [section === 'Основной студент' ? field + ' (основной студент)' : field, String(value).trim()]));
   if (!tables.length || !surname || !given) return { candidates: [], key };
   const pages = tables.map((table) => ({ number: table.number, values: valuesFor(table) }));
-  const matches = pages.filter(({ values }) =>
+  const exactMatches = pages.filter(({ values }) =>
     keyName(values.get('SURNAME/PRIMARY NAME')) === surname && keyName(values.get('GIVEN NAME')) === given);
   const dob = i20CalendarDate(sourceQuestionnaireAnswer(state, '1.9', entries));
+  const matches = exactMatches.length || dob == null ? exactMatches : pages.filter(({ values }) =>
+    compactName(values.get('SURNAME/PRIMARY NAME')) === compactName(surname)
+    && compactName(values.get('GIVEN NAME')) === compactName(given)
+    && i20CalendarDate(values.get('DATE OF BIRTH'), true) === dob);
   const sameBirth = matches.length > 1 && dob != null
     ? matches.filter(({ values }) => i20CalendarDate(values.get('DATE OF BIRTH'), true) === dob) : [];
   const candidates = sameBirth.length ? sameBirth : matches;
@@ -2378,9 +2385,10 @@ function questionnaireDefaultTravelPlans(state, entries, liveVisa) {
 
 function i20SchoolAddress(value) {
   const text = String(value || '').trim();
-  const match = text.match(/^([\s\S]+?)\s*,\s*([^,\n]+?)\s*,\s*([A-Z]{2})(?:\s*,\s*|\s+)(\d{5})(?:-\d{4})?(?:\s*,?\s*(?:USA|US|UNITED STATES))?$/i);
-  if (!match || !licenseState(match[3])) return {};
-  return { street: match[1].replace(/\s+/g, ' '), city: match[2].trim(), state: match[3].toUpperCase(), zip: match[4] };
+  const match = text.match(/^(?<street>[\s\S]+)[,\n]\s*(?<city>[^,\n]+?)(?:\s*,\s*|\s+)(?<state>[A-Z]{2})(?:\s*,\s*|\s+)(?<zip>\d{5})(?:-\d{4})?(?:\s*,?\s*(?:USA|US|UNITED STATES))?$/i);
+  if (!match || !licenseState(match.groups.state)) return {};
+  const { street, city, state, zip } = match.groups;
+  return { street: street.replace(/[\s,]+$/, '').replace(/\s+/g, ' '), city: city.trim(), state: state.toUpperCase(), zip };
 }
 
 function i20SchoolName(value) {
@@ -2425,7 +2433,7 @@ function i20HintValues(match, state, entries, { travelPlans, visa } = {}) {
         : /^(?:spouse|husband|wife)$/.test(relationship) ? 'F2-SP' : '';
     add(3, i20TripPrefix + 'ddlOtherPurpose', type);
   }
-  const hasPrincipal = docVisa === 'F2' || !docVisa && Boolean(read('SEVIS ID (основной студент)'));
+  const hasPrincipal = docVisa === 'F2' || !docVisa && Boolean(relationship || read('SEVIS ID (основной студент)'));
   if (hasPrincipal) {
     add(3, i20TripPrefix + 'tbxPrincipleAppSurname', read('SURNAME/PRIMARY NAME (основной студент)'));
     add(3, i20TripPrefix + 'tbxPrincipleAppGivenName', read('GIVEN NAME (основной студент)'));
@@ -2435,7 +2443,7 @@ function i20HintValues(match, state, entries, { travelPlans, visa } = {}) {
 
   const schoolName = i20SchoolName(read('SCHOOL NAME'));
   const address = i20SchoolAddress(read('SCHOOL ADDRESS'));
-  if (applicationVisa === 'F1' && docVisa === 'F1') {
+  if (applicationVisa === 'F1' && (docVisa === 'F1' || !docVisa && !hasPrincipal)) {
     const school = (id, value) => add(16, id, value, { preferred: true });
     school('tbxNameOfSchool', schoolName);
     school('tbxSchoolCourseOfStudy', read('MAJOR 1').replace(/\s+\d{2}\.\d{4}\s*$/, '').replace(/\s+/g, ' '));

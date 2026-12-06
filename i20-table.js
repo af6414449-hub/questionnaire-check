@@ -48,7 +48,9 @@ function principalKey(field) {
 function dependentLayoutFor(values, index) {
   const admission = values.get('CLASS OF ADMISSION')?.match(classValue);
   if (admission) return admission[2] === '2';
-  return values.has('RELATIONSHIP TO STUDENT') || principalFields.some((field) => values.has(principalKey(field))) || index > 0;
+  if (values.has('RELATIONSHIP TO STUDENT') || principalFields.some((field) => values.has(principalKey(field)))) return true;
+  if (values.has('SCHOOL ADDRESS') || values.has('SCHOOL OFFICIAL TO CONTACT UPON ARRIVAL')) return false;
+  return index > 0;
 }
 
 function rowsFor(values, index) {

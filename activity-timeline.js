@@ -14,7 +14,6 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
   container.replaceChildren();
   container.hidden = !timeline;
   if (!timeline) return;
-  container.open = true;
   const content = document.createElement('div');
   content.className = 'activity-content';
   const { today, boundary, fiveYearBoundary = boundary, notes, gaps } = timeline;
@@ -25,8 +24,6 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
   const scaleStart = Math.min(boundary, ...periods.map(({ start }) => start));
   const span = Math.max(86400000, today - scaleStart);
   const percent = (time) => (time - scaleStart) / span * 100;
-  const heading = document.createElement('h2');
-  heading.textContent = 'Работа и учёба';
   const summary = document.createElement('summary');
   summary.textContent = 'Комментарии';
   container.append(summary, content);
@@ -115,9 +112,9 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
     if (!messages.length) continue;
     const line = document.createElement('p');
     line.className = 'activity-section-note';
-    line.innerHTML = '<strong></strong> ';
-    line.querySelector('strong').textContent = label + ':';
-    line.append(document.createTextNode(messages.join(' · ')));
+    const title = document.createElement('strong');
+    title.textContent = label + ':';
+    line.append(title, ' ' + messages.join(' · '));
     content.append(line);
   }
 }

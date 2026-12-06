@@ -626,20 +626,19 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   });
-  const sectionNotes = [...groups].map(([rank, { label }]) => {
-    const sectionItems = commentRows.get(rank) || new Map();
-    const messages = [...commentCells.entries()]
-      .filter(([key]) => key.startsWith(rank + '|'))
-      .flatMap(([key, cell]) => {
-        const control = key.slice(String(rank).length + 1);
-        const item = sectionItems.get(control);
-        const fieldName = item?.field?.title || item?.field?.id || control;
-        return [...cell.querySelectorAll('div')]
-          .map((line) => line.textContent.trim())
-          .filter(Boolean)
-          .map((message) => fieldName + ' (' + message + ')');
-      });
-    return { label, messages: [...new Set(messages)] };
+  const sectionNotes = [...sections.querySelectorAll('details[data-rank]')].map((section) => {
+    const label = section.querySelector('summary').textContent;
+    const messages = [];
+    for (const cell of section.querySelectorAll('tr:not(.is-inactive) > td.comment')) {
+      const fieldName = cell.parentElement.cells[0].querySelector('strong').textContent;
+      const notes = new Set([...cell.children].map((line) => {
+        const note = line.cloneNode(true);
+        note.querySelectorAll('button').forEach((button) => button.remove());
+        return note.textContent.replace(/\s+/gu, ' ').trim();
+      }).filter(Boolean));
+      if (notes.size) messages.push(fieldName + ' (' + [...notes].join(' / ') + ')');
+    }
+    return { label, messages };
   });
   renderActivityTimeline(activityTimeline, timeline, sectionNotes);
   renderedQuestionnaire ||= sections.childElementCount > 0;
