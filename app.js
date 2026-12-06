@@ -272,13 +272,11 @@ function rowComments(items, match) {
   const mode = match?.binding?.mode;
   const value = items[0]?.value ?? '';
   const comments = [];
-  if (mode === 'security-answer' || mode === 'security-explanation') {
-    const raw = match.entries[0]?.raw;
-    if (!emptyQuestionnaireAnswer(raw) || items[0].manual && value && value !== 'N') {
-      comments.push(mode === 'security-answer' && !value
-        ? 'Уточните, какой ответ выбрать: Yes или No.'
-        : 'Сверьте ответ с заявителем.');
-    }
+  if (mode === 'security-answer') {
+    return [value === 'Y' ? 'Сверьте ответ с заявителем.' : 'Уточните, какой ответ выбрать: Yes или No.'];
+  }
+  if (mode === 'security-explanation' && (value || !emptyQuestionnaireAnswer(match.entries[0]?.raw))) {
+    comments.push('Сверьте ответ с заявителем.');
   }
   if (items[0].field.type !== 'radio' && (mode === 'phone' || mode === 'list-phone')) {
     const note = ceacPhoneComment(value);
@@ -361,6 +359,7 @@ function fieldRow(items, rank, titleText, isDate = false) {
   }
   const commentCell = row.insertCell();
   commentCell.className = 'comment';
+  if (items.every((item) => item.hideComments)) return row;
   const hinted = items.filter((item) => !item.inactive && item.i20);
   if (hinted.length) {
     const note = document.createElement('div');
@@ -599,6 +598,8 @@ function showQuestionnaire() {
       const manual = Boolean(state[key]);
       const edited = state[key]?.option ?? derived;
       const value = /\/(?:tbxSocialMediaIdent|tbxAddSocialHand)$/.test(control) ? ceacSocialIdentifier(edited) : edited;
+      const hideComments = match.binding.mode === 'security-answer' && value === 'N'
+        || match.binding.mode === 'security-explanation' && context.get(match.binding.part) === 'N';
       const slot = control.match(/\/ctl(\d+)\//)?.[1];
       const inactive = Boolean(visibility && applies !== true)
         || (Number(slot) > 0 && applies !== true && !value && !manual);
@@ -606,7 +607,7 @@ function showQuestionnaire() {
       if (date && !match.binding.dateKey) {
         Object.assign(match.binding, { dateKey: date[1] + date[2] + ':date', datePart: date[3].toLowerCase() });
       }
-      const item = { field, match, rule, value, derived, answers, key, manual, inactive,
+      const item = { field, match, rule, value, derived, answers, key, manual, inactive, hideComments,
         i20, translation: computed.pendingTranslation };
       if (match.binding.mode === 'ssn') {
         if (!ssn.length) rowData.push({ ssn });
@@ -676,6 +677,7 @@ function showQuestionnaire() {
   }
   if (securityRows.length) sections.append(sectionTable(17, 'Security', securityRows, openSections.has(17)));
   const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
+    if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);
     if (missing) cell?.classList.add('is-missing-required');
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
@@ -684,6 +686,7 @@ function showQuestionnaire() {
     cell.append(line);
   });
   yesNoComments(commentRows, commentContexts, (rank, control, message) => {
+    if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
     const line = document.createElement('div');
