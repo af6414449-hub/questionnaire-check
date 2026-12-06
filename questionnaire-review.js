@@ -61,6 +61,9 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
       if (exempt) continue;
       const problem = ceacValueProblem(field, control, value);
       if (problem) add(rank, control, problem);
+      if (/POSTAL|ZIP|postal|zip/i.test(control) && value && [...items.values()].some((other) => /(?:Country|CNTRY)/i.test(other.field?.id || other.field?.name || other.field?.title || '') && /^RUS$/i.test(other.value))) {
+        if (!/^\d{6}$/.test(value)) add(rank, control, 'Для России индекс должен содержать 6 цифр. Проверьте значение.');
+      }
       if (/city/i.test(control) || /\bcity\b/i.test(field.title)) {
         const modern = historicCities.get(ceacAlnumText(value));
         if (modern) add(rank, control, 'Вероятно, это устаревшее название города. Современное название — ' + modern + '. Сверьте с документом.');
@@ -206,6 +209,7 @@ function reviewPeriods(rows, at, source, i20Match, add) {
   compare(3, 'ARRIVAL_US', 'DEPARTURE_US', 'Дата выезда раньше даты въезда.');
 
   const work = [];
+  const continuity = [];
   const education = [];
   const representedJobs = new Set();
   let lastEducationEnd;
@@ -235,6 +239,7 @@ function reviewPeriods(rows, at, source, i20Match, add) {
       if (start && end && start.earliest <= end.latest) {
         const entry = { rank: 13, start, end };
         periods.push(entry);
+        if (prefix === 'dtlPrevEduc') continuity.push(entry);
         timeline.segments.push({ ...entry, name, kind: prefix === 'dtlPrevEmpl' ? 'work' : 'education' });
       }
     }
@@ -276,7 +281,7 @@ function reviewPeriods(rows, at, source, i20Match, add) {
       }
     }
   }
-  reviewWorkContinuity(work, lastEducationEnd, todayKey, timeline, add);
+  reviewWorkContinuity([...work, ...continuity], lastEducationEnd, todayKey, timeline, add);
   const school = /\b(?:school|college|lyceum|gymnasium|shkola|litsey|gimnaziya|kolledzh|tekhnikum|uchilishche)\b|(?:^|[^\p{L}])(?:школ|лице[йя]|гимнази|колледж|техникум|училищ)/iu;
   const higher = /\b(?:university|academy|institute|universitet|akademiya|institut)\b|(?:^|[^\p{L}])(?:университет|академи|институт)/iu;
   const birth = period(1, 'DOB');

@@ -145,20 +145,20 @@ const questionnaireBindings = {
     'dtlPrevEduc/ctl00/SchoolFrom:date': '13.4', 'dtlPrevEduc/ctl00/SchoolTo:date': '13.5',
   },
   14: {
-    rblCLAN_TRIBE_IND: ['@288', '', undefined, /клан|племен/i],
+    rblCLAN_TRIBE_IND: ['@288', 'default-no', undefined, /клан|племен/i],
     tbxCLAN_TRIBE_NAME: '@289',
     'dtlLANGUAGES/ctl00/tbxLANGUAGE_NAME': ['@290', 'single-item', undefined, /языками/i],
     'dtlCountriesVisited/ctl00/ddlCOUNTRIES_VISITED': ['14.2', 'single-country'],
-    rblORGANIZATION_IND: ['14.3', 'explicit-yes-no'],
+    rblORGANIZATION_IND: ['14.3', 'default-no'],
     rblSPECIALIZED_SKILLS_IND: '14.4', tbxSPECIALIZED_SKILLS_EXPL: '@294',
-    rblMILITARY_SERVICE_IND: '14.5',
+    rblMILITARY_SERVICE_IND: ['14.5', 'default-no'],
     'dtlMILITARY_SERVICE/ctl00/ddlMILITARY_SVC_CNTRY': ['14.5.1', 'country'],
     'dtlMILITARY_SERVICE/ctl00/tbxMILITARY_SVC_BRANCH': '14.5.2',
     'dtlMILITARY_SERVICE/ctl00/tbxMILITARY_SVC_RANK': '14.5.3',
     'dtlMILITARY_SERVICE/ctl00/tbxMILITARY_SVC_SPECIALTY': '14.5.4',
     'dtlMILITARY_SERVICE/ctl00/MILITARY_SVC_FROM:date': '14.5.5',
     'dtlMILITARY_SERVICE/ctl00/MILITARY_SVC_TO:date': '14.5.6',
-    rblINSURGENT_ORG_IND: '14.6', tbxINSURGENT_ORG_EXPL: '@303',
+    rblINSURGENT_ORG_IND: ['14.6', 'default-no'], tbxINSURGENT_ORG_EXPL: '@303',
   },
   15: {},
   16: {
@@ -532,6 +532,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
       .replace(/\b(?:series|serial|number)\b|\bno\.(?=\s|\d|$)/gi, '')
       .replace(/[^A-Z0-9]/gi, '');
   }
+  if (/POSTAL|ZIP|postal|zip/i.test(questionnaireControl(field))) return value.replace(/\./g, '').trim();
   if (mode?.startsWith('list-')) return ceacListValue(value, mode, part, field);
   if (mode === 'has-countries') return ceacNo(value) ? 'N' : ceacListItems(value, 'list-country').length ? 'Y' : '';
   if (mode === 'sevis') return value.replace(/\s+/g, '').toUpperCase();
@@ -542,6 +543,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   if (mode === 'monthly-income') return value.replace(/\D/g, '');
   if (mode === 'course-of-study' && /^(?:общее среднее образование|среднее общее образование|среднее образование|secondary general education|general secondary education)$/i.test(key)) return 'ACADEMIC';
   if (mode === 'always-no') return 'N';
+  if (mode === 'default-no') return value ? (key === 'да' || key === 'yes' || key === 'y' ? 'Y' : 'N') : 'N';
   if (mode === 'specific-travel') {
     if (!key || /выберите|select/.test(key)) return '';
     return /^b1\s*[/–—-]\s*b2(?:\s|$)/i.test(key) ? 'Y' : 'N';

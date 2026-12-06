@@ -86,7 +86,18 @@ export function renderActivityTimeline(container, timeline) {
       }
       grid.append(label, track);
     };
-    for (const period of periods) row(period.kind, period.name, [period]);
+    const groupOrder = ['current', 'work', 'education'];
+    for (const kind of groupOrder) {
+      const group = periods.filter((period) => period.kind === kind)
+        .sort((a, b) => b.start - a.start);
+      if (!group.length) continue;
+      const groupHeading = document.createElement('div');
+      groupHeading.className = 'activity-group-heading';
+      groupHeading.textContent = kindLabels[kind];
+      groupHeading.style.gridColumn = '1 / -1';
+      grid.append(groupHeading);
+      for (const period of group) row(period.kind, period.name, [period]);
+    }
     if (gaps.length) row('gap', '', gaps);
     scroll.append(grid);
     container.append(scroll);
