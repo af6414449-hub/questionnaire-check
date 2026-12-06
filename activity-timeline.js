@@ -1,5 +1,14 @@
 const formatDate = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC' });
 const kindLabels = { current: 'Текущая деятельность', work: 'Прошлая работа', education: 'Учёба', gap: 'Перерыв > 6 месяцев' };
+function durationText(start, end) {
+  let months = (new Date(end).getUTCFullYear() - new Date(start).getUTCFullYear()) * 12
+    + new Date(end).getUTCMonth() - new Date(start).getUTCMonth();
+  const anchor = new Date(start);
+  anchor.setUTCMonth(anchor.getUTCMonth() + months);
+  if (anchor.getTime() > end) months--;
+  const days = Math.max(0, Math.round((end - anchor.getTime()) / 86400000));
+  return months + ' мес. ' + days + ' дн.';
+}
 
 export function renderActivityTimeline(container, timeline) {
   container.replaceChildren();
@@ -67,7 +76,7 @@ export function renderActivityTimeline(container, timeline) {
         const bar = document.createElement('span');
         bar.className = 'activity-bar';
         bar.dataset.kind = kind;
-        const dates = formatDate.format(start) + ' — ' + formatDate.format(end);
+        const dates = formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + durationText(start, end);
         bar.title = dates;
         bar.setAttribute('role', 'img');
         bar.setAttribute('aria-label', label.title + ' · ' + dates);
@@ -83,7 +92,7 @@ export function renderActivityTimeline(container, timeline) {
     container.append(scroll);
   }
   const messages = [...new Set(notes)];
-  messages.push(...gaps.map(({ start, end, message }) => formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + message));
+  messages.push(...gaps.map(({ start, end, message }) => formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + durationText(start, end) + ' · ' + message));
   if (messages.length) {
     const list = document.createElement('ul');
     list.className = 'activity-notes';

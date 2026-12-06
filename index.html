@@ -14,14 +14,15 @@
       <div class="intake-row">
         <div class="source-field">
           <label for="source" class="visually-hidden">Текст опросника</label>
-          <textarea id="source" rows="2" placeholder="Вставьте текст опросника" spellcheck="false"></textarea>
+          <textarea id="source" rows="1" placeholder="Вставьте текст опросника" spellcheck="false"></textarea>
         </div>
         <div class="intake-actions">
           <button class="header-button" id="choose-i20" type="button" title="Перетащите PDF сюда или нажмите">Загрузить I-20</button>
           <input id="i20-file" type="file" accept=".pdf,application/pdf" hidden>
           <button class="header-button" id="remove-i20" type="button" hidden>Удалить I-20</button>
           <button class="header-button" id="show-all" type="button" aria-controls="sections" hidden>Показать все поля</button>
-          <button class="header-button" id="download-questionnaire" type="button" hidden>Скачать опросник (.txt)</button>
+          <button class="header-button" id="download-questionnaire" type="button" hidden>Скачать опросник</button>
+          <button class="header-button" id="copy-questionnaire" type="button" hidden>Скопировать опросник</button>
         </div>
       </div>
       <div class="intake-meta">

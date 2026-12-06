@@ -12,6 +12,7 @@ const sections = document.getElementById('sections');
 const activityTimeline = document.getElementById('activity-timeline');
 const showAllButton = document.getElementById('show-all');
 const downloadButton = document.getElementById('download-questionnaire');
+const copyButton = document.getElementById('copy-questionnaire');
 const i20File = document.getElementById('i20-file');
 const i20Status = document.getElementById('i20-status');
 const i20Remove = document.getElementById('remove-i20');
@@ -629,6 +630,7 @@ function showQuestionnaire() {
   renderedQuestionnaire ||= sections.childElementCount > 0;
   showAllButton.hidden = !totalRows;
   downloadButton.hidden = !totalRows;
+  copyButton.hidden = !totalRows;
   showAllButton.textContent = showAll ? 'Скрыть неактуальные поля' : 'Показать все поля';
   if (showAll && visibleRows < totalRows) {
     const legend = document.createElement('p');
@@ -668,6 +670,18 @@ downloadButton.addEventListener('click', () => {
   link.download = 'questionnaire-ds160.txt';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+copyButton.addEventListener('click', async () => {
+  clearTimeout(updateTimer);
+  const activeRows = showQuestionnaire();
+  if (!activeRows) return;
+  const text = exportQuestionnaireText(questionnaireEntries, activeRows);
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus('Опросник скопирован в буфер обмена.');
+  } catch {
+    setStatus('Не удалось скопировать опросник. Разрешите доступ к буферу обмена.', true);
+  }
 });
 
 async function loadI20(file) {
