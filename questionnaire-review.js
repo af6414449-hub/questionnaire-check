@@ -9,6 +9,34 @@ const historicCities = new Map([
   ['Бишкек', ['Frunze', 'Фрунзе']],
 ].flatMap(([city, aliases]) => aliases.map((alias) => [ceacAlnumText(alias), city])));
 
+// Форматы из предоставленного справочника для проверки опросника.
+const passportNumberFormats = new Map([
+  ['RUS', [/^\d{9}$/, '9 цифр']],
+  ['UZB', [/^FA\d{7}$/, 'FA и 7 цифр']],
+  ['UKR', [/^GG\d{6}$/, 'GG и 6 цифр']],
+  ['KGZ', [/^PE\d{7}$/, 'PE и 7 цифр']],
+  ['TJK', [/^\d{9}$/, '9 цифр']],
+  ['TKM', [/^A\d{7}$/, 'A и 7 цифр']],
+  ['ARM', [/^AL\d{7}$/, 'AL и 7 цифр']],
+  ['AZR', [/^C\d{8}$/, 'C и 8 цифр']],
+  ['GRC', [/^AT\d{7}$/, 'AT и 7 цифр']],
+  ['ISRL', [/^\d{8}$/, '8 цифр']],
+  ['KAZ', [/^[A-Z]\d{8}$/, 'одна латинская буква и 8 цифр']],
+]);
+const russianTenYearPassportFormat = [/^7\d{8}$/, '9 цифр, первая — 7'];
+
+function passportNumberFormatComment(value, issuer, issued, expires) {
+  const format = passportNumberFormats.get(issuer);
+  if (!format || ceacEmpty(value)) return '';
+  const tenthAnniversary = issuer === 'RUS' && issued != null ? shiftCalendarMonths(issued, 120) : null;
+  const tenYearPassport = tenthAnniversary != null && expires != null
+    && (expires === tenthAnniversary || expires === tenthAnniversary - 86400000);
+  const [pattern, description] = tenYearPassport ? russianTenYearPassportFormat : format;
+  if (pattern.test(value.replace(/\s+/gu, '').toUpperCase())) return '';
+  return 'По справочнику ' + (tenYearPassport ? 'для российского паспорта на 10 лет ожидается ' : 'страны выдачи ожидается ')
+    + description + '. Сверьте номер с документом.';
+}
+
 function optionalBlankComment(field, control) {
   return /^(?:tbxAPP_SSN[123]|tbxAPP_TAX_ID|tbxAPP_MOBILE_TEL)$/.test(control)
     || /(?:state\s*\/\s*province|street address.*line 2|postal zone|postal code|zip code)/i.test(field.title)
@@ -244,6 +272,8 @@ function reviewPeriods(rows, at, source, i20Match, add) {
     return { start, end };
   };
   const passport = compare(7, 'PPT_ISSUED', 'PPT_EXPIRE', 'Дата окончания должна быть позже даты выдачи.', true);
+  add(7, 'tbxPPT_NUM', passportNumberFormatComment(at(7, 'tbxPPT_NUM'), at(7, 'ddlPPT_ISSUED_CNTRY'),
+    passport.start?.date.timestamp, passport.end?.date.timestamp));
   const today = new Date();
   const todayKey = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   timeline.today = todayKey;
