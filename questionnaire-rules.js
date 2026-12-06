@@ -662,7 +662,7 @@ const questionnaireModeHints = {
 };
 
 
-// CEAC paths observed in the saved field map. Session parameters do not identify a section.
+// CEAC section paths are independent of session parameters.
 const ceacSections = new Map([
   ['complete_personal.aspx', [1, 'Personal Information 1']],
   ['complete_personalcont.aspx', [2, 'Personal Information 2']],

@@ -3,11 +3,13 @@ import { i20Tables } from './i20-table.js';
 import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from './ceac-visibility.js';
 import { reviewQuestionnaire } from './questionnaire-review.js';
 import { yesNoComments } from './questionnaire-yesno.js';
+import { exportQuestionnaireText } from './questionnaire-export.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
 const sections = document.getElementById('sections');
 const showAllButton = document.getElementById('show-all');
+const downloadButton = document.getElementById('download-questionnaire');
 const i20File = document.getElementById('i20-file');
 const i20Status = document.getElementById('i20-status');
 const i20Remove = document.getElementById('remove-i20');
@@ -70,6 +72,7 @@ function syncSource() {
   updateI20Status();
   sections.replaceChildren();
   showAllButton.hidden = true;
+  downloadButton.hidden = true;
   openSections.clear();
   renderedQuestionnaire = false;
   setStatus('');
@@ -437,12 +440,14 @@ function showQuestionnaire() {
   sections.replaceChildren();
   if (!activeSource.trim()) {
     showAllButton.hidden = true;
+    downloadButton.hidden = true;
     updateI20Status();
     setStatus('');
     return;
   }
   if (!questionnaireEntries.length) {
     showAllButton.hidden = true;
+    downloadButton.hidden = true;
     updateI20Status();
     setStatus('Не удалось разобрать вставленный текст опросника.', true);
     return;
@@ -573,6 +578,7 @@ function showQuestionnaire() {
   });
   renderedQuestionnaire ||= sections.childElementCount > 0;
   showAllButton.hidden = !totalRows;
+  downloadButton.hidden = !totalRows;
   showAllButton.textContent = showAll ? 'Скрыть неактуальные поля' : 'Показать все поля';
   if (showAll && visibleRows < totalRows) {
     const legend = document.createElement('p');
@@ -590,6 +596,7 @@ function showQuestionnaire() {
       [editor.scrollLeft, editor.scrollTop] = scroll;
     }
   }
+  return commentRows;
 }
 
 sourceInput.addEventListener('input', () => {
@@ -599,6 +606,18 @@ sourceInput.addEventListener('input', () => {
 showAllButton.addEventListener('click', () => {
   showAll = !showAll;
   showQuestionnaire();
+});
+downloadButton.addEventListener('click', () => {
+  clearTimeout(updateTimer);
+  const activeRows = showQuestionnaire();
+  if (!activeRows) return;
+  const text = exportQuestionnaireText(questionnaireEntries, activeRows);
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'questionnaire-ds160.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
 async function loadI20(file) {

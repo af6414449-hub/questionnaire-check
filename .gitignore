@@ -1,0 +1,8 @@
+.playwright-cli/
+local-data/
+questionnaire-ds160*.txt
+*.pdf
+*.csv
+*.tsv
+*.xlsx
+*.zip
