@@ -2247,12 +2247,15 @@ const employerCityAdjective = new RegExp(
 );
 
 function englishEmployerName(value) {
-  return value
+  const limited = /(?<![\p{L}\p{N}])(?:ООО|общество\s+с\s+ограниченной\s+ответственностью)(?![\p{L}\p{N}])/iu.test(value);
+  const translated = value
+    .replace(/(?<![\p{L}\p{N}])(?:общество\s+с\s+ограниченной\s+ответственностью|ООО)(?![\p{L}\p{N}])/giu, '')
     .replace(/(?<![\p{L}\p{N}])публичное\s+акционерное\s+общество(?![\p{L}\p{N}])/giu, 'PJSC')
-    .replace(/(?<![\p{L}\p{N}])(?:IP|ИП|ООО|ОАО|ЗАО|ПАО)(?![\p{L}\p{N}])/giu,
+    .replace(/(?<![\p{L}\p{N}])(?:IP|ИП|ОАО|ЗАО|ПАО)(?![\p{L}\p{N}])/giu,
       (form) => ds160EmployerForms[form.toUpperCase()])
     .replace(employerCityAdjective, (_, city) => employerCityStems[city.toLowerCase()])
     .replace(ds160CityPattern, (city) => ds160CityNames.get(city.toLowerCase()));
+  return [translated.trim(), limited ? 'LLC' : ''].filter(Boolean).join(' ');
 }
 
 function isCurrentSchoolName(control, value, state) {

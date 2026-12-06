@@ -24,10 +24,7 @@ export function renderActivityTimeline(container, timeline) {
   const percent = (time) => (time - scaleStart) / span * 100;
   const heading = document.createElement('h2');
   heading.textContent = 'Работа и учёба';
-  const window = document.createElement('p');
-  window.className = 'activity-window';
-  window.textContent = 'Проверяемый период ' + formatDate.format(boundary) + ' — ' + formatDate.format(today);
-  container.append(heading, window);
+  container.append(heading);
 
   if (periods.length || gaps.length) {
     const kinds = new Set(periods.map(({ kind }) => kind));
@@ -91,11 +88,6 @@ export function renderActivityTimeline(container, timeline) {
       const group = periods.filter((period) => period.kind === kind)
         .sort((a, b) => b.start - a.start);
       if (!group.length) continue;
-      const groupHeading = document.createElement('div');
-      groupHeading.className = 'activity-group-heading';
-      groupHeading.textContent = kindLabels[kind];
-      groupHeading.style.gridColumn = '1 / -1';
-      grid.append(groupHeading);
       for (const period of group) row(period.kind, period.name, [period]);
     }
     if (gaps.length) row('gap', '', gaps);
