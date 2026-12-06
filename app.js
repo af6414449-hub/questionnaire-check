@@ -2,6 +2,7 @@ import { extractI20Text } from './i20-text.js';
 import { i20Tables } from './i20-table.js';
 import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from './ceac-visibility.js';
 import { reviewQuestionnaire } from './questionnaire-review.js';
+import { yesNoComments } from './questionnaire-yesno.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
@@ -558,6 +559,13 @@ function showQuestionnaire() {
   reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
     const cell = commentCells.get(rank + '|' + control);
     if (missing) cell?.classList.add('is-missing-required');
+    if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
+    const line = document.createElement('div');
+    line.textContent = message;
+    cell.append(line);
+  });
+  yesNoComments(commentRows, commentContexts, (rank, control, message) => {
+    const cell = commentCells.get(rank + '|' + control);
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
     const line = document.createElement('div');
     line.textContent = message;

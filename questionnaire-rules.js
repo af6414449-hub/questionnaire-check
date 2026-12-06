@@ -960,9 +960,12 @@ const ceacYes = (value) => /^(?:yes|y|да)(?:$|[,.])/i.test(questionnaireKeyTex
 const ceacNA = (value) => /^(?:n\/?a|does not apply|do not know|not applicable|не применимо|не знаю|не помню|отсутствует)$/i.test(questionnaireKeyText(value));
 const ceacEmpty = (value) => emptyQuestionnaireAnswer(value)
   || /^(?:\?+|[-—–]+|заполню позже|уточню позже|11[./-]11[./-]1111|1111-11-11|sone|select one)$/i.test(questionnaireKeyText(value));
-const ceacWhen = (control, value = 'Y') => ({ get }) => {
-  const answer = get(control);
-  return !answer ? undefined : [value].flat().includes(answer);
+const ceacWhen = (control, value = 'Y') => (context) => {
+  const answer = context.get(control);
+  const expected = [value].flat();
+  if (answer) return expected.includes(answer);
+  // Пустой ответ на вопрос да/нет считаем «нет»: в DS-160 такой вопрос всё равно требует выбора.
+  return context.yesNo?.(control) ? expected.includes('N') : undefined;
 };
 const ceacAll = (...predicates) => (context, control) => {
   const result = predicates.map((predicate) => predicate(context, control));
@@ -1646,7 +1649,13 @@ function ceacRuleContext(rank, rows, state, entries, history, live = false) {
     }
     return counts.get(prefix);
   };
-  return { get, visa, marital, repeatCount, history, aliasCount: sourceQuestionnaireAliases(state, source('1.5.1'), entries).pairs.length };
+  const yesNo = (control) => {
+    const field = rows.get(control);
+    if (field?.type !== 'radio' || field.options?.length !== 2) return false;
+    const values = field.options.map((option) => option.value);
+    return values.includes('Y') && values.includes('N');
+  };
+  return { get, yesNo, visa, marital, repeatCount, history, aliasCount: sourceQuestionnaireAliases(state, source('1.5.1'), entries).pairs.length };
 }
 
 function ceacDateSourceProblem(match, state, field) {
