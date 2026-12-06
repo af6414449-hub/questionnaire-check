@@ -5,7 +5,7 @@ export function renderActivityTimeline(container, timeline) {
   container.replaceChildren();
   container.hidden = !timeline;
   if (!timeline) return;
-  const { today, boundary, notes, gaps } = timeline;
+  const { today, boundary, fiveYearBoundary = boundary, notes, gaps } = timeline;
   const periods = timeline.segments
     .map(({ start, end, kind, name }) => ({ start: start.earliest, end: Math.min(end.latest, today), kind, name }))
     .filter(({ start, end }) => start <= end)
@@ -38,6 +38,13 @@ export function renderActivityTimeline(container, timeline) {
     grid.className = 'activity-grid';
     const axis = document.createElement('div');
     axis.className = 'activity-axis';
+    axis.style.setProperty('--activity-cutoff-left', percent(fiveYearBoundary) + '%');
+    const cutoff = document.createElement('span');
+    cutoff.className = 'activity-cutoff';
+    cutoff.style.left = percent(fiveYearBoundary) + '%';
+    cutoff.textContent = '5 лет назад';
+    cutoff.title = 'Пять лет до текущей даты устройства: ' + formatDate.format(fiveYearBoundary);
+    axis.append(cutoff);
     const year = new Date(scaleStart).getUTCFullYear();
     const lastYear = new Date(today).getUTCFullYear();
     const stride = Math.max(1, Math.ceil((lastYear - year) / 5));

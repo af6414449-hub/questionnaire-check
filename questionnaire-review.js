@@ -326,7 +326,8 @@ function shiftCalendarMonths(timestamp, months) {
 }
 
 function reviewWorkContinuity(work, lastEducationEnd, today, timeline, add) {
-  const boundary = Math.max(shiftCalendarMonths(today, -60), lastEducationEnd ?? -Infinity);
+  const boundary = shiftCalendarMonths(today, -60);
+  timeline.fiveYearBoundary = boundary;
   timeline.boundary = boundary;
   const periods = work.filter(({ start, end }) => start.earliest <= today
     && end.earliest <= today && end.latest >= boundary)

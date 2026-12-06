@@ -106,6 +106,8 @@ td.comment div + div { margin-top: 4px; }
 .activity-axis, .activity-track { position: relative; }
 .activity-axis { grid-column: 2; height: 20px; font-size: 11px; color: var(--muted); }
 .activity-axis span { position: absolute; bottom: 0; }
+.activity-axis::after { content: ""; position: absolute; z-index: 2; top: 18px; bottom: -240px; left: var(--activity-cutoff-left, 0%); width: 1px; border-left: 1px dashed #b44d42; pointer-events: none; }
+.activity-cutoff { z-index: 3; color: #9c2a21; font-weight: 650; transform: translateX(-50%); white-space: nowrap; }
 .activity-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
 .activity-track { height: 9px; border-radius: 4px; background: #eaf0f3; }
 .activity-bar { position: absolute; inset-block: 0; min-width: 2px; border-radius: inherit; background: var(--activity-color, #377c9d); }
