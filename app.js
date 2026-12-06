@@ -67,6 +67,11 @@ function syncSource() {
   if (source === activeSource) return;
   resetI20();
   updateI20Status();
+  sections.replaceChildren();
+  showAllButton.hidden = true;
+  openSections.clear();
+  renderedQuestionnaire = false;
+  setStatus('');
   activeSource = source;
   questionnaireEntries = parseQuestionnaireSource(source, true);
   adjustments = {};
