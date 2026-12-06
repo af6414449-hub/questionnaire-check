@@ -123,11 +123,11 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   }
   add(10, 'tbxSpouseSurname', ceacSpouseSurnameComment(at(10, 'tbxSpouseSurname'), at(1, 'tbxAPP_SURNAME')));
 
-  reviewPeriods(rows, at, i20Match, add);
+  reviewPeriods(rows, at, source, i20Match, add);
   reviewContacts(rows, at, add);
 }
 
-function reviewPeriods(rows, at, i20Match, add) {
+function reviewPeriods(rows, at, source, i20Match, add) {
   const dates = new Map();
   for (const [rank, items] of rows) {
     for (const [control, { match, rule, value }] of items) {
@@ -173,6 +173,9 @@ function reviewPeriods(rows, at, i20Match, add) {
   }
   compare(3, 'ARRIVAL_US', 'DEPARTURE_US', 'Дата выезда раньше даты въезда.');
 
+  const work = [];
+  const representedJobs = new Set();
+  let lastEducationEnd;
   for (const [prefix, startStem, endStem, label] of [
     ['dtlPrevEmpl', 'EmpDateFrom', 'EmpDateTo', 'работы'],
     ['dtlPrevEduc', 'SchoolFrom', 'SchoolTo', 'учёбы'],
@@ -182,24 +185,45 @@ function reviewPeriods(rows, at, i20Match, add) {
       if (!key.startsWith('13|' + prefix + '/') || !key.endsWith('/' + endStem + ':date')) continue;
       const base = key.slice(3, -endStem.length - ':date'.length);
       const { start, end } = compare(13, base + startStem, base + endStem, 'Окончание ' + label + ' раньше начала.');
-      if (start && end && start.earliest <= end.latest) periods.push({ start, end });
+      if (prefix === 'dtlPrevEmpl') {
+        const control = dates.get(key).control;
+        const original = rows.get(13)?.get(control)?.match.binding.historySource;
+        const slot = original?.match(/^dtlPrevEmpl\/ctl(\d+)\//)?.[1];
+        if (slot != null) representedJobs.add(Number(slot));
+      } else if (end && end.earliest <= todayKey && (!start || start.earliest <= end.latest)) {
+        const latest = Math.min(end.latest, todayKey);
+        lastEducationEnd = Math.max(lastEducationEnd ?? latest, latest);
+      }
+      if (start && end && start.earliest <= end.latest) periods.push({ rank: 13, start, end });
+    }
+    if (prefix === 'dtlPrevEmpl') {
+      const current = at(12, 'ddlPresentOccupation') !== 'S' && period(12, 'EmpDateFrom');
+      if (current && current.earliest <= todayKey) {
+        periods.push({ rank: 12, start: current, end: { earliest: todayKey, latest: todayKey } });
+      }
+      work.push(...periods);
     }
     periods.sort((a, b) => a.start.earliest - b.start.earliest);
-    if (prefix === 'dtlPrevEmpl') {
-      const current = period(12, 'EmpDateFrom');
-      if (current) periods.push({ start: current, current: true });
-    }
     let previous;
     for (const entry of periods) {
-      const rank = entry.current ? 12 : 13;
       if (previous && entry.start.latest < previous.end.earliest) {
-        add(rank, entry.start.date.control, 'Периоды ' + label + ' пересекаются. Сверьте даты или подтвердите параллельную деятельность.');
-      } else if (previous && prefix === 'dtlPrevEmpl' && entry.start.earliest - previous.end.latest > 183 * 86400000) {
-        add(rank, entry.start.date.control, 'Между работами больше полугода. Уточните деятельность в этот период.');
+        add(entry.rank, entry.start.date.control, 'Периоды ' + label + ' пересекаются. Сверьте даты или подтвердите параллельную деятельность.');
       }
-      if (entry.end && (!previous || entry.end.latest > previous.end.latest)) previous = entry;
+      if (!previous || entry.end.latest > previous.end.latest) previous = entry;
     }
   }
+  if (at(13, 'rblPreviouslyEmployed') !== 'N') {
+    // Учитываем записи из опросника сверх количества строк в карте CEAC.
+    const from = ['12.7', ...previousEmploymentSource.find(([[key]]) => key === 'EmpDateFrom:date').slice(1).map((id) => '@' + id)];
+    for (const [index, ref] of historySections.dtlPrevEmpl.ends.entries()) {
+      if (representedJobs.has(index)) continue;
+      const start = employmentSourceRange(source(from[index]));
+      const end = employmentSourceRange(source(ref));
+      if (start && end && start.earliest <= end.latest) work.push({ rank: 13, start, end });
+    }
+  }
+  reviewWorkContinuity(work, lastEducationEnd, todayKey,
+    dates.get('12|EmpDateFrom:date')?.control, add);
   for (const key of dates.keys()) {
     if (!/^11\|DListSpouse\/ctl\d+\/DomEnd:date$/.test(key)) continue;
     const base = key.replace(/^11\||DomEnd:date$/g, '');
@@ -215,6 +239,57 @@ function reviewPeriods(rows, at, i20Match, add) {
   if (earliest != null && latest.length && earliest <= Math.min(...latest)
       && (arrival.latest < earliest || arrival.earliest > Math.min(...latest))) {
     add(3, arrival.date.control, 'Планируемая дата выходит за окно по датам I-20. Сверьте её с клиентом.');
+  }
+}
+
+function employmentSourceRange(value) {
+  const time = i20CalendarDate(value);
+  if (time != null) return { earliest: time, latest: time };
+  const partial = String(value).trim().match(/^(?:(0?[1-9]|1[0-2])[./-])?(\d{4})$/);
+  if (!partial || !calendarDateKey(+partial[2], +partial[1] || 1, 1)) return null;
+  return {
+    earliest: Date.UTC(+partial[2], (+partial[1] || 1) - 1, 1),
+    latest: Date.UTC(+partial[2], +partial[1] || 12, 0),
+  };
+}
+
+function shiftCalendarMonths(timestamp, months) {
+  const date = new Date(timestamp);
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(date.getUTCDate(), lastDay));
+}
+
+function reviewWorkContinuity(work, lastEducationEnd, today, currentStartControl, add) {
+  const boundary = Math.max(shiftCalendarMonths(today, -60), lastEducationEnd ?? -Infinity);
+  const periods = work.filter(({ start, end }) => start.earliest <= today
+    && end.earliest <= today && end.latest >= boundary)
+    .sort((a, b) => a.start.earliest - b.start.earliest || b.end.latest - a.end.latest);
+  let coveredUntil = boundary;
+  let previous;
+  const warning = (next, message) => {
+    if (previous?.end.date) add(previous.rank, previous.end.date.control, message);
+    else if (next?.start.date) add(next.rank, next.start.date.control, message);
+    else if (currentStartControl) add(12, currentStartControl, message);
+    else add(13, 'rblPreviouslyEmployed', message);
+  };
+  for (const period of periods) {
+    if (period.start.earliest > shiftCalendarMonths(coveredUntil, 6)) {
+      warning(period, previous
+        ? 'Между местами работы больше 6 месяцев. Уточните деятельность в этот период.'
+        : 'До начала работы в проверяемом периоде больше 6 месяцев. Уточните деятельность в это время.');
+    }
+    const end = Math.min(period.end.latest, today);
+    if (end > coveredUntil) {
+      coveredUntil = end;
+      previous = period;
+    }
+  }
+  if (today > shiftCalendarMonths(coveredUntil, 6)) {
+    warning(null, previous
+      ? 'После окончания работы до сегодняшнего дня больше 6 месяцев. Уточните деятельность в этот период.'
+      : 'В проверяемом периоде больше 6 месяцев без дат работы. Уточните деятельность и даты.');
   }
 }
 
