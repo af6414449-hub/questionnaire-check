@@ -108,13 +108,13 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
     }
     content.append(list);
   }
-  for (const { label, messages } of sectionNotes) {
-    if (!messages.length) continue;
+  for (const { label, fields } of sectionNotes) {
+    if (!fields.length) continue;
     const line = document.createElement('p');
     line.className = 'activity-section-note';
     const title = document.createElement('strong');
     title.textContent = label + ':';
-    line.append(title, ' ' + messages.join(' · '));
+    line.append(title, ' ' + fields.join(' · '));
     content.append(line);
   }
 }

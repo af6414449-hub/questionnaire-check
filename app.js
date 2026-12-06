@@ -389,6 +389,43 @@ function dateRow(parts, rank) {
   return row;
 }
 
+const summaryFieldGroups = {
+  3: [
+    [/^(?:tbxStreetAddress[12]|tbxCity|ddlTravelState|tbZIPCode)$/, 'Адрес проживания в США'],
+    [/^(?:tbxPayer(?:StreetAddress[12]|City|StateProvince|PostalZIPCode)|ddlPayerCountry)$/, 'Адрес плательщика'],
+  ],
+  6: [
+    [/^(?:tbxAPP_ADDR_|ddlCountry$)/, 'Адрес проживания'],
+    [/^(?:tbxMAILING_ADDR_|ddlMailCountry$)/, 'Почтовый адрес'],
+  ],
+  8: [[/^(?:tbx|ddl)US_POC_ADDR_/, 'Адрес контакта в США']],
+  12: [[/^(?:tbxEmpSch(?:Addr[12]|City)|tbxWORK_EDUC_ADDR_|ddlEmpSchCountry$)/, 'Адрес текущей работы или учёбы']],
+  13: [
+    [/^dtlPrevEmpl\/ctl(\d+)\/(?:tbEmployer(?:StreetAddress[12]|City)|tbxPREV_EMPL_ADDR_|DropDownList2$)/, 'Адрес прошлой работы'],
+    [/^dtlPrevEmpl\/ctl(\d+)\/tbSupervisor(?:Surname|GivenName)$/, 'ФИО руководителя на прошлой работе'],
+    [/^dtlPrevEduc\/ctl(\d+)\/(?:tbxSchool(?:Addr[12]|City)|tbxEDUC_INST_(?:ADDR_STATE|POSTAL_CD)|ddlSchoolCountry)$/, 'Адрес учебного заведения'],
+  ],
+  14: [
+    [/^dtlLANGUAGES\//, 'Языки'],
+    [/^dtlCountriesVisited\//, 'Посещённые страны'],
+  ],
+  15: [[/^dtlStudentAddPOC\/ctl(\d+)\//, 'Информация о знакомом']],
+  16: [[/^(?:tbxSchool(?:StreetAddress[12]|City|ZIPCode)|ddlSchoolState)$/, 'Адрес учебного заведения']],
+};
+
+function summaryFieldName(rank, row) {
+  for (const [pattern, name] of summaryFieldGroups[rank] ?? []) {
+    const match = row.dataset.control.match(pattern);
+    if (match) return match[1] == null ? name : name + ' № ' + (Number(match[1]) + 1);
+  }
+  return row.cells[0].querySelector('strong').textContent;
+}
+
+function needsAttention(line) {
+  if (line.classList.contains('i20-value')) return Boolean(line.querySelector('.comment-action'));
+  return !line.hasAttribute('data-informational') && Boolean(line.textContent.trim());
+}
+
 function formatSsn(value) {
   const digits = value.replace(/\D/g, '').slice(0, 9);
   return [digits.slice(0, 3), digits.slice(3, 5), digits.slice(5)].filter(Boolean).join('-');
@@ -602,9 +639,11 @@ function showQuestionnaire() {
       const raw = entry?.raw ?? '';
       if (!raw.trim() || ceacEmpty(raw) || ceacNA(raw) || ceacNo(raw)) continue;
       const commas = raw.match(/,/g)?.length ?? 0;
+      const needsListReview = !commas || count !== commas + 1;
       const line = document.createElement('div');
+      line.toggleAttribute('data-informational', !needsListReview);
       line.textContent = (mode === 'list-country' ? 'Стран: ' : 'Языков: ') + count + '.'
-        + (!commas || count !== commas + 1 ? ' Перепроверьте список: разделите элементы запятыми и проверьте количество.' : '');
+        + (needsListReview ? ' Перепроверьте список: разделите элементы запятыми и проверьте количество.' : '');
       cell.append(line);
     }
     if (!rows.length) continue;
@@ -628,17 +667,13 @@ function showQuestionnaire() {
   });
   const sectionNotes = [...sections.querySelectorAll('details[data-rank]')].map((section) => {
     const label = section.querySelector('summary').textContent;
-    const messages = [];
+    const fields = new Set();
     for (const cell of section.querySelectorAll('tr:not(.is-inactive) > td.comment')) {
-      const fieldName = cell.parentElement.cells[0].querySelector('strong').textContent;
-      const notes = new Set([...cell.children].map((line) => {
-        const note = line.cloneNode(true);
-        note.querySelectorAll('button').forEach((button) => button.remove());
-        return note.textContent.replace(/\s+/gu, ' ').trim();
-      }).filter(Boolean));
-      if (notes.size) messages.push(fieldName + ' (' + [...notes].join(' / ') + ')');
+      if ([...cell.children].some(needsAttention)) {
+        fields.add(summaryFieldName(section.dataset.rank, cell.parentElement));
+      }
     }
-    return { label, messages };
+    return { label, fields: [...fields] };
   });
   renderActivityTimeline(activityTimeline, timeline, sectionNotes);
   renderedQuestionnaire ||= sections.childElementCount > 0;
