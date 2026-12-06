@@ -181,9 +181,10 @@ const ceacSecurityBindings = [
 for (const [rank, first, controls] of ceacSecurityBindings) {
   questionnaireBindings[rank] = {};
   controls.forEach((name, index) => {
-    questionnaireBindings[rank]['rbl' + name] = ['@' + (first + 2 * index), 'explicit-yes-no'];
+    const questionId = first + 2 * index;
+    questionnaireBindings[rank]['rbl' + name] = ['@' + questionId, 'security-answer', '@' + (questionId + 1)];
     const explain = name === 'Deport' ? 'Deport_EXPL' : name;
-    questionnaireBindings[rank]['tbx' + explain] = '@' + (first + 2 * index + 1);
+    questionnaireBindings[rank]['tbx' + explain] = ['@' + (questionId + 1), 'security-explanation', 'rbl' + name];
   });
 }
 
@@ -1577,8 +1578,29 @@ const ceacLinkToken = /^(?:https?:\/\/)?[^\s/]+\.[a-z]{2,}(?:\/\S*)?$/i;
 function ceacRepeatedFragment(value) {
   const text = String(value || '');
   const match = text.match(/(?<![\p{L}\p{N}])([\p{L}\p{N}]+(?:[^\S\r\n]+[\p{L}\p{N}]+){0,19})[^\S\r\n,]*,?[^\S\r\n]+\1(?![\p{L}\p{N}])/iu);
-  if (!match || !/\p{L}/u.test(match[1])) return null;
-  return { phrase: match[1], value: text.slice(0, match.index) + match[1] + text.slice(match.index + match[0].length) };
+  if (match && /\p{L}/u.test(match[1])) {
+    return { phrase: match[1], value: text.slice(0, match.index) + match[1] + text.slice(match.index + match[0].length) };
+  }
+  const tokens = [...text.matchAll(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu)];
+  if (tokens.length < 4) return null;
+  const keys = tokens.map(([word]) => questionnaireKeyText(word));
+  // Compare matching runs at different offsets, limiting each run to disjoint occurrences.
+  const runs = new Uint32Array(tokens.length + 1);
+  let longest = 1;
+  let phrase;
+  for (let left = tokens.length - 2; left >= 0; left--) {
+    for (let right = left + 1; right < tokens.length; right++) {
+      runs[right] = keys[left] === keys[right] ? 1 + runs[right + 1] : 0;
+      const length = Math.min(runs[right], right - left);
+      if (length <= longest) continue;
+      const last = tokens[left + length - 1];
+      const fragment = text.slice(tokens[left].index, last.index + last[0].length);
+      if (!/\p{L}/u.test(fragment)) continue;
+      longest = length;
+      phrase = fragment;
+    }
+  }
+  return phrase ? { phrase } : null;
 }
 
 function ceacPhoneComment(value) {
@@ -2094,6 +2116,14 @@ const blankQuestionnaireChoices = {
 
 function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries, history) {
   const control = questionnaireControl(field);
+  if (match?.binding.mode === 'security-answer') {
+    const [answer] = answers;
+    if (emptyQuestionnaireAnswer(answer)) {
+      return emptyQuestionnaireAnswer(sourceQuestionnaireAnswer(state, match.binding.part, entries)) ? 'N' : '';
+    }
+    const choice = questionnaireKeyText(answer).match(/^(да|нет|yes|no|y|n)(?=$|[,.:;!?\s])/u)?.[1];
+    return ownChoice({ да: 'Y', yes: 'Y', y: 'Y', нет: 'N', no: 'N', n: 'N' }, choice) ?? '';
+  }
   if (answers.every(ceacEmpty)) {
     if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.hasEntries) return 'Y';
     if (control === 'rblOtherEduc' && history?.dtlPrevEduc?.hasEntries) return 'Y';

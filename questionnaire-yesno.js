@@ -6,6 +6,7 @@ export function yesNoComments(rows, contexts, add) {
     const context = contexts.get(rank);
     if (!context?.yesNo) continue;
     for (const [control, item] of items) {
+      if (item.match.binding.mode === 'security-answer') continue;
       if (context.yesNo(control) && ceacEmpty(item.value)) {
         add(rank, control, 'Ответа в опроснике нет — в DS-160 нужно выбрать Yes или No.');
       }

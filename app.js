@@ -272,6 +272,14 @@ function rowComments(items, match) {
   const mode = match?.binding?.mode;
   const value = items[0]?.value ?? '';
   const comments = [];
+  if (mode === 'security-answer' || mode === 'security-explanation') {
+    const raw = match.entries[0]?.raw;
+    if (!emptyQuestionnaireAnswer(raw) || items[0].manual && value && value !== 'N') {
+      comments.push(mode === 'security-answer' && !value
+        ? 'Уточните, какой ответ выбрать: Yes или No.'
+        : 'Сверьте ответ с заявителем.');
+    }
+  }
   if (items[0].field.type !== 'radio' && (mode === 'phone' || mode === 'list-phone')) {
     const note = ceacPhoneComment(value);
     if (note) comments.push(note);
@@ -299,7 +307,14 @@ function fieldRow(items, rank, titleText, isDate = false) {
   row.dataset.control = control;
   const slot = control.match(/\/ctl(\d+)\//);
   const title = document.createElement('strong');
-  title.textContent = (titleText || ceacPresentationTitle(field, rank) || field.title).replace(/ \(\d+\)$/, '')
+  let securityTitle = '';
+  if (match.binding.mode === 'security-answer') securityTitle = match.entries[0]?.question;
+  if (match.binding.mode === 'security-explanation') {
+    const source = questionnaireMetadata.find(({ id }) => id === match.entries[0]?.id);
+    const parent = questionnaireMetadata.find(({ id }) => id === source?.condition?.questionId);
+    if (parent?.number) securityTitle = 'Пояснение к вопросу ' + parent.number;
+  }
+  title.textContent = (titleText || ceacPresentationTitle(field, rank) || securityTitle || field.title).replace(/ \(\d+\)$/, '')
     + (slot ? ' (' + (Number(slot[1]) + 1) + ')' : '');
   const label = row.insertCell();
   label.append(title);
@@ -361,7 +376,9 @@ function fieldRow(items, rank, titleText, isDate = false) {
   if (duplicate) {
     const line = document.createElement('div');
     line.textContent = 'В значении повторяется «' + duplicate.phrase + '». Проверьте.';
-    line.prepend(commentAction('Удалить повтор из значения DS-160', () => applyCommentValues([[items[0], duplicate.value]])));
+    if (duplicate.value !== undefined) {
+      line.prepend(commentAction('Удалить повтор из значения DS-160', () => applyCommentValues([[items[0], duplicate.value]])));
+    }
     commentCell.append(line);
   }
   for (const note of inactive ? [] : rowComments(items, match)) {
@@ -529,7 +546,7 @@ function showQuestionnaire() {
   const groups = new Map();
   for (const field of fields) {
     const section = ceacSection(pageKey(field));
-    if (!section || section[0] > 16 || !ceacPresentationField(field, section[0])) continue;
+    if (!section || !ceacPresentationField(field, section[0])) continue;
     const [rank, label] = section;
     if (!groups.has(rank)) groups.set(rank, { label, fields: new Map() });
     groups.get(rank).fields.set(questionnaireControl(field), field);
@@ -545,6 +562,7 @@ function showQuestionnaire() {
   const commentContexts = new Map();
   const commentRows = new Map();
   const commentCells = new Map();
+  const securityRows = [];
   let totalRows = 0;
   let visibleRows = 0;
   let filledRows = 0;
@@ -566,7 +584,9 @@ function showQuestionnaire() {
       const sourceMatch = questionnaireMatch(field, history, questionnaireEntries);
       const match = sourceMatch && !sourceMatch.binding.manual ? sourceMatch : { binding: { manual: true }, entries: [] };
       const rule = ceacRule(rank, control);
-      const visibility = ceacVisibilityRule(rank, control, rule);
+      const visibility = match.binding.mode === 'security-explanation'
+        ? (context) => context.get(match.binding.part) === 'Y' || Boolean(context.get(control))
+        : ceacVisibilityRule(rank, control, rule);
       if (match.binding.manual && !i20 && !layout && !visibility && !visibilityControllers.has(control)) continue;
       const applies = visibility?.(context, control);
       if (!showAll && visibility && applies !== true) continue;
@@ -646,10 +666,15 @@ function showQuestionnaire() {
         + (needsListReview ? ' Перепроверьте список: разделите элементы запятыми и проверьте количество.' : '');
       cell.append(line);
     }
+    if (rank >= 17) {
+      securityRows.push(...rows);
+      continue;
+    }
     if (!rows.length) continue;
     const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
     sections.append(section);
   }
+  if (securityRows.length) sections.append(sectionTable(17, 'Security', securityRows, openSections.has(17)));
   const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
     const cell = commentCells.get(rank + '|' + control);
     if (missing) cell?.classList.add('is-missing-required');
