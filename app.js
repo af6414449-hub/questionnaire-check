@@ -627,10 +627,18 @@ function showQuestionnaire() {
     cell.append(line);
   });
   const sectionNotes = [...groups].map(([rank, { label }]) => {
+    const sectionItems = commentRows.get(rank) || new Map();
     const messages = [...commentCells.entries()]
       .filter(([key]) => key.startsWith(rank + '|'))
-      .flatMap(([, cell]) => [...cell.querySelectorAll('div')].map((line) => line.textContent.trim()))
-      .filter(Boolean);
+      .flatMap(([key, cell]) => {
+        const control = key.slice(String(rank).length + 1);
+        const item = sectionItems.get(control);
+        const fieldName = item?.field?.title || item?.field?.id || control;
+        return [...cell.querySelectorAll('div')]
+          .map((line) => line.textContent.trim())
+          .filter(Boolean)
+          .map((message) => fieldName + ' (' + message + ')');
+      });
     return { label, messages: [...new Set(messages)] };
   });
   renderActivityTimeline(activityTimeline, timeline, sectionNotes);

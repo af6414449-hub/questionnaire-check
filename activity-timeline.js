@@ -28,7 +28,7 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
   const heading = document.createElement('h2');
   heading.textContent = 'Работа и учёба';
   const summary = document.createElement('summary');
-  summary.textContent = 'Работа и учёба';
+  summary.textContent = 'Комментарии';
   container.append(summary, content);
 
   if (periods.length || gaps.length) {
