@@ -19,6 +19,8 @@ const additionalVisibility = {
     [/^rblPayerAddrSameAsInd$/, personPayer],
   ],
   5: [
+    [/^rblPREV_US_DRIVER_LIC_IND$/, ceacWhen('rblPREV_US_TRAVEL_IND')],
+    [/^dtlUS_DRIVER_LICENSE\//, ceacAll(ceacWhen('rblPREV_US_TRAVEL_IND'), ceacWhen('rblPREV_US_DRIVER_LIC_IND'), ceacRepeat())],
     [/^rblPREV_VISA_(?:SAME_TYPE|SAME_CNTRY|TEN_PRINT|LOST|CANCELLED)_IND$/, previousVisa],
   ],
   7: [

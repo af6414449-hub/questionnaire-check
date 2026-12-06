@@ -94,4 +94,24 @@ td.comment div + div { margin-top: 4px; }
 .date-edit { display: flex; flex-wrap: wrap; gap: 5px; }
 .date-edit > * { flex: 1 1 60px; }
 .i20-value { color: #17613a; white-space: pre-line; }
+.comment-action { float: left; margin: 0 5px 1px 0; padding: 0 4px; border: 1px solid #aebfc8; border-radius: 4px; background: #fff; color: #13536d; cursor: pointer; }
+.comment-action:hover { background: #eaf3f7; }
+.edit textarea.shared-list-input { field-sizing: content; min-height: 3.5em; }
 .translation-status { margin-top: 4px; color: var(--muted); font-size: 12px; }
+#activity-timeline { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: white; }
+#activity-timeline h2 { display: inline-block; margin: 0 10px 0 0; font-size: 15px; }
+.activity-window { display: inline-block; margin: 0; color: var(--muted); font-size: 12px; }
+.activity-scroll { overflow-x: auto; }
+.activity-grid { display: grid; grid-template-columns: minmax(123px, .7fr) minmax(305px, 3fr); gap: 4px 10px; align-items: center; }
+.activity-axis, .activity-track { position: relative; }
+.activity-axis { grid-column: 2; height: 20px; font-size: 11px; color: var(--muted); }
+.activity-axis span { position: absolute; bottom: 0; }
+.activity-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.activity-track { height: 9px; border-radius: 4px; background: #eaf0f3; }
+.activity-bar { position: absolute; inset-block: 0; min-width: 2px; border-radius: inherit; background: var(--activity-color, #377c9d); }
+#activity-timeline [data-kind="current"] { --activity-color: #267751; }
+#activity-timeline [data-kind="education"] { --activity-color: #7562a5; }
+#activity-timeline [data-kind="gap"] { --activity-color: #c56458; }
+.activity-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 11px; }
+.activity-legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; background: var(--activity-color, #377c9d); }
+.activity-notes { margin: 7px 0 0; padding-left: 18px; font-size: 12px; }

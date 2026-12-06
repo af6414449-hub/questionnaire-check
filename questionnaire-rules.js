@@ -539,7 +539,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   if (mode === 'occupation-explanation') {
     return ceacEmpty(value) || occupationChoice(value, {}) === 'N' || /^(?:другое|other)$/i.test(key) ? '' : value;
   }
-  if (mode === 'monthly-income') return monthlyIncomeAmount(value);
+  if (mode === 'monthly-income') return value.replace(/\D/g, '');
   if (mode === 'course-of-study' && /^(?:общее среднее образование|среднее общее образование|среднее образование|secondary general education|general secondary education)$/i.test(key)) return 'ACADEMIC';
   if (mode === 'always-no') return 'N';
   if (mode === 'specific-travel') {
@@ -1374,7 +1374,10 @@ function ceacListItems(value, mode, field = {}) {
     const names = String(value || '').replace(/(?<!\p{L})языки?(?!\p{L})/giu, ' ');
     return ceacListNames(names, ceacLanguageNames);
   }
-  if (mode === 'list-country') return ceacListNames(value, ceacCountryDictionary(), field.options || []);
+  if (mode === 'list-country') return ceacListNames(value, {
+    ...ceacCountryDictionary(), дубай: 'UNITED ARAB EMIRATES', dubai: 'UNITED ARAB EMIRATES',
+    dubay: 'UNITED ARAB EMIRATES', эмираты: 'UNITED ARAB EMIRATES',
+  }, field.options || []);
   if (mode === 'list-email') return ceacListTokens(value).map((item) => item.replace(/^[<(]|[>)]$/g, ''))
     .filter((item) => !ceacEmpty(item) && !ceacNA(item) && !ceacNo(item) && !/^(?:и|and)$/i.test(item));
   return [];
@@ -1569,10 +1572,11 @@ const ceacPhoneCodeLengths = {
 const ceacCyrillic = /\p{Script=Cyrillic}/u;
 const ceacLinkToken = /^(?:https?:\/\/)?[^\s/]+\.[a-z]{2,}(?:\/\S*)?$/i;
 
-function repeatedCeacText(value) {
-  const text = String(value || '').normalize('NFC').replace(/[^\S\r\n]+/g, ' ');
-  const repeat = text.match(/(?<![\p{L}\p{N}])([\p{L}\p{N}]+(?: [\p{L}\p{N}]+){0,19})[ ,]+\1(?![\p{L}\p{N}])/iu)?.[1];
-  return repeat && /\p{L}/u.test(repeat) ? repeat : '';
+function ceacRepeatedFragment(value) {
+  const text = String(value || '');
+  const match = text.match(/(?<![\p{L}\p{N}])([\p{L}\p{N}]+(?:[^\S\r\n]+[\p{L}\p{N}]+){0,19})[^\S\r\n,]*,?[^\S\r\n]+\1(?![\p{L}\p{N}])/iu);
+  if (!match || !/\p{L}/u.test(match[1])) return null;
+  return { phrase: match[1], value: text.slice(0, match.index) + match[1] + text.slice(match.index + match[0].length) };
 }
 
 function ceacPhoneComment(value) {
@@ -1621,7 +1625,7 @@ function ceacRuleContext(rank, rows, state, entries, history, live = false) {
     const manual = questionnaireManualOption(edit, answers, match?.binding);
     const defaultPlans = live && control === 'rblSpecificTravel' && ceacEmpty(answers[0])
       ? questionnaireDefaultTravelPlans(state, entries, rows.get(i20TripPrefix + 'ddlOtherPurpose')?.liveChoice) : undefined;
-    const candidate = manual ?? defaultPlans ?? resolveQuestionnaireCandidate(field, match, answers, state, entries);
+    const candidate = manual ?? defaultPlans ?? resolveQuestionnaireCandidate(field, match, answers, state, entries, history);
     const option = (field.options || [])[questionnaireValueOption({ ...field, options: field.options || [] }, candidate, match?.binding)];
     let value = option?.value ?? (field.options?.length ? '' : candidate);
     if (live && field.liveChoice && /^(?:radio|select)$/.test(field.type)) value = field.liveChoice;
@@ -2081,7 +2085,18 @@ function driverLicenseCheckboxValue(state) {
   return license.unknown ? true : license.number ? false : undefined;
 }
 
-function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries) {
+const blankQuestionnaireChoices = {
+  rblGroupTravel: 'N', rblOtherPersonsTravelingWithYou: 'N', rblMailingAddrSame: 'Y',
+  rblAddPhone: 'N', rblAddEmail: 'N', rblAddSocial: 'N',
+};
+
+function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries, history) {
+  const control = questionnaireControl(field);
+  if (answers.every(ceacEmpty)) {
+    if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.hasEntries) return 'Y';
+    const fallback = ownChoice(blankQuestionnaireChoices, control);
+    if (fallback) return fallback;
+  }
   if (match?.binding.mode === 'travel-plans') {
     return ceacYes(answers[0]) ? 'Y' : ceacNo(answers[0]) ? 'N'
       : ceacEmpty(answers[0]) ? questionnaireDefaultTravelPlans(state, entries) : '';

@@ -4,10 +4,12 @@ import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from '.
 import { reviewQuestionnaire } from './questionnaire-review.js';
 import { yesNoComments } from './questionnaire-yesno.js';
 import { exportQuestionnaireText } from './questionnaire-export.js';
+import { renderActivityTimeline } from './activity-timeline.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
 const sections = document.getElementById('sections');
+const activityTimeline = document.getElementById('activity-timeline');
 const showAllButton = document.getElementById('show-all');
 const downloadButton = document.getElementById('download-questionnaire');
 const i20File = document.getElementById('i20-file');
@@ -71,6 +73,7 @@ function syncSource() {
   resetI20();
   updateI20Status();
   sections.replaceChildren();
+  renderActivityTimeline(activityTimeline);
   showAllButton.hidden = true;
   downloadButton.hidden = true;
   openSections.clear();
@@ -193,6 +196,27 @@ function changeCeac(item, next) {
   else adjustments[key] = { revision: '', answers, option: next, sources: match.entries.map(sourceKey) };
 }
 
+function applyCommentValues(updates) {
+  const changes = updates.filter(([item, value]) => item.value !== value);
+  if (!changes.length) return;
+  rememberFieldEdit(changes[0][0].key + '|comment', false);
+  for (const [item, value] of changes) changeCeac(item, value);
+  saveDraft();
+  clearTimeout(updateTimer);
+  showQuestionnaire();
+}
+
+function commentAction(label, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'comment-action';
+  button.textContent = '←';
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', action);
+  return button;
+}
+
 function ceacEditor(item, part, title) {
   const { field, value, key, mask } = item;
   return editor({
@@ -247,8 +271,6 @@ function rowComments(items, match) {
   const mode = match?.binding?.mode;
   const value = items[0]?.value ?? '';
   const comments = [];
-  const duplicate = repeatedCeacText(value);
-  if (duplicate) comments.push('В значении повторяется «' + duplicate + '». Проверьте.');
   if (items[0].field.type !== 'radio' && (mode === 'phone' || mode === 'list-phone')) {
     const note = ceacPhoneComment(value);
     if (note) comments.push(note);
@@ -289,14 +311,16 @@ function fieldRow(items, rank, titleText, isDate = false) {
   }
   const sourceCell = document.createElement('div');
   sourceCell.className = 'edit';
+  const sharedList = ['list-country', 'list-language'].includes(match.binding.mode);
   for (const [index, entry] of match.entries.entries()) {
     const raw = entry.raw ?? entry.answer;
     const input = editor({
       key: key + '|source|' + index, label: entry.question, options: entry.options, mask: items[0].mask,
       value: emptyQuestionnaireAnswer(raw) ? '' : raw, preserveValue: true,
-      multiline: /[\r\n]/.test(raw) || !isDate && (field.type === 'textarea' || match.binding.mode?.startsWith('list-')),
+      multiline: sharedList || /[\r\n]/.test(raw) || !isDate && (field.type === 'textarea' || match.binding.mode?.startsWith('list-')),
       change: (next) => changeSource(entry, next),
     });
+    if (sharedList) input.classList.add('shared-list-input');
     sourceCell.append(input);
   }
   row.insertCell().append(sourceCell);
@@ -329,6 +353,15 @@ function fieldRow(items, rank, titleText, isDate = false) {
     note.textContent = documentDates ? ['Форма I-20', ...documentDates].join('\n') : i20CaptionText(hinted);
     note.title = i20Title;
     commentCell.append(note);
+    const updates = hinted.filter(({ i20, value }) => i20.value && i20.value !== value).map((item) => [item, item.i20.value]);
+    if (updates.length) note.prepend(commentAction('Подставить значение из I-20', () => applyCommentValues(updates)));
+  }
+  const duplicate = !inactive && !field.options.length && ceacRepeatedFragment(items[0].value);
+  if (duplicate) {
+    const line = document.createElement('div');
+    line.textContent = 'В значении повторяется «' + duplicate.phrase + '». Проверьте.';
+    line.prepend(commentAction('Удалить повтор из значения DS-160', () => applyCommentValues([[items[0], duplicate.value]])));
+    commentCell.append(line);
   }
   for (const note of inactive ? [] : rowComments(items, match)) {
     const line = document.createElement('div');
@@ -500,7 +533,7 @@ function showQuestionnaire() {
       const applies = visibility?.(context, control);
       if (!showAll && visibility && applies !== true) continue;
       const answers = questionnaireRowAnswers(match, null, state);
-      const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries);
+      const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
       const option = field.options[questionnaireValueOption(field, candidate, match.binding)];
       const derived = field.options.length ? option?.value ?? '' : computed.value || '';
@@ -534,7 +567,8 @@ function showQuestionnaire() {
       }
       dateGroups.get(dateKey).set(datePart || mode.slice(5), item);
     }
-    let countrySource;
+    let sharedListSource;
+    const listSummaries = new Map();
     const rows = [];
     for (const data of rowData) {
       const item = data.ssn ? ssnItem(data.ssn.sort((a, b) => a.match.binding.part - b.match.binding.part), state) : data;
@@ -549,19 +583,34 @@ function showQuestionnaire() {
         activeItems.set(control, part);
         commentCells.set(rank + '|' + control, row.lastElementChild);
       }
-      if (item.match?.binding.mode === 'list-country') {
-        if (countrySource?.inactive === item.inactive) {
-          countrySource.cell.rowSpan++;
+      const listMode = item.match?.binding.mode;
+      if (['list-country', 'list-language'].includes(listMode)) {
+        if (sharedListSource?.mode === listMode && sharedListSource.inactive === item.inactive) {
+          sharedListSource.cell.rowSpan++;
           row.deleteCell(1);
-        } else countrySource = { inactive: item.inactive, cell: row.cells[1] };
-      } else countrySource = null;
+        } else sharedListSource = { mode: listMode, inactive: item.inactive, cell: row.cells[1] };
+        if (!item.inactive) {
+          if (!listSummaries.has(listMode)) listSummaries.set(listMode, { item, cell: row.lastElementChild, count: 0 });
+          if (item.value) listSummaries.get(listMode).count++;
+        }
+      } else sharedListSource = null;
       rows.push(row);
+    }
+    for (const [mode, { item, cell, count }] of listSummaries) {
+      const entry = item.match.entries[0];
+      const raw = entry?.raw ?? '';
+      if (!raw.trim() || ceacEmpty(raw) || ceacNA(raw) || ceacNo(raw)) continue;
+      const commas = raw.match(/,/g)?.length ?? 0;
+      const line = document.createElement('div');
+      line.textContent = (mode === 'list-country' ? 'Стран: ' : 'Языков: ') + count + '.'
+        + (!commas || count !== commas + 1 ? ' Перепроверьте список: разделите элементы запятыми и проверьте количество.' : '');
+      cell.append(line);
     }
     if (!rows.length) continue;
     const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
     sections.append(section);
   }
-  reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
+  const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
     const cell = commentCells.get(rank + '|' + control);
     if (missing) cell?.classList.add('is-missing-required');
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
@@ -569,6 +618,7 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   });
+  renderActivityTimeline(activityTimeline, timeline);
   yesNoComments(commentRows, commentContexts, (rank, control, message) => {
     const cell = commentCells.get(rank + '|' + control);
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
