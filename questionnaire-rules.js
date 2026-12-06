@@ -1377,36 +1377,162 @@ function ceacListItems(value, mode, field = {}) {
   return [];
 }
 
+// Соцсети: разбор ответа 5.7.1, проверка ссылок и сборка полной ссылки для DS-160.
 const ceacSocialPlatforms = {
-  'instagram.com': 'INST', 'facebook.com': 'FCBK', 'vk.com': 'VKON',
-  'youtube.com': 'YTUB', 'twitter.com': 'TWIT', 'x.com': 'TWIT',
-  'linkedin.com': 'LINK', 'reddit.com': 'RDDT',
+  'instagram.com': 'INST', 'facebook.com': 'FCBK', 'fb.com': 'FCBK', 'vk.com': 'VKON', 'vkontakte.ru': 'VKON',
+  'youtube.com': 'YTUB', 'twitter.com': 'TWIT', 'x.com': 'TWIT', 'linkedin.com': 'LINK', 'reddit.com': 'RDDT',
+  'pinterest.com': 'PTST', 'tumblr.com': 'TUMB', 'myspace.com': 'MYSP', 'flickr.com': 'FLKR', 'ask.fm': 'ASKF',
+  'douban.com': 'DUBN', 'twoo.com': 'TWOO', 'vine.co': 'VINE', 'youku.com': 'YUKU', 'weibo.com': 'SWBO',
+  't.qq.com': 'TWBO', 'qzone.qq.com': 'QZNE', 'plus.google.com': 'GOGL',
 };
-function ceacSocialAccounts(value) {
-  return String(value || '').trim().split(/[\s,;]+/).filter(Boolean).map((item) => {
-    try {
-      const url = new URL(/^https?:\/\//i.test(item) ? item : 'https://' + item);
-      const platform = ownChoice(ceacSocialPlatforms, url.hostname.replace(/^(?:www|m)\./, ''));
-      const profile = platform === 'LINK' ? /^\/in\/([a-z0-9._-]+)\/?$/i
-        : platform === 'RDDT' ? /^\/(?:u|user)\/([a-z0-9._-]+)\/?$/i
-          : platform === 'YTUB' ? /^\/(@[a-z0-9._-]+)\/?$/i : /^\/(@?[a-z0-9._-]+)\/?$/i;
-      const handle = url.pathname.match(profile)?.[1];
-      if (/^https?:$/.test(url.protocol) && platform && handle
-          && !/^(?:p|reels?|stories|share|groups|watch|profile\.php)$/i.test(handle)) return { platform, handle, url: item };
-    } catch {}
-    return null;
-  });
+// Префикс пути, без которого адрес не ведёт на страницу профиля.
+const ceacSocialProfilePath = { LINK: 'in', RDDT: 'u|user', FLKR: 'people', DUBN: 'people', VINE: 'u', YUKU: 'i' };
+// Шаблон ссылки для голого идентификатора — по коду платформы DS-160.
+const ceacSocialLinkFormat = {
+  INST: 'https://www.instagram.com/{handle}', FCBK: 'https://www.facebook.com/{handle}', VKON: 'https://vk.com/{handle}',
+  YTUB: 'https://www.youtube.com/@{handle}', TWIT: 'https://x.com/{handle}', LINK: 'https://www.linkedin.com/in/{handle}',
+  RDDT: 'https://www.reddit.com/user/{handle}', PTST: 'https://www.pinterest.com/{handle}', TUMB: 'https://www.tumblr.com/{handle}',
+  MYSP: 'https://myspace.com/{handle}', FLKR: 'https://www.flickr.com/people/{handle}', ASKF: 'https://ask.fm/{handle}',
+  DUBN: 'https://www.douban.com/people/{handle}', TWOO: 'https://www.twoo.com/{handle}', VINE: 'https://vine.co/u/{handle}',
+  YUKU: 'https://www.youku.com/i/{handle}', SWBO: 'https://weibo.com/{handle}', TWBO: 'https://t.qq.com/{handle}',
+  QZNE: 'https://qzone.qq.com/{handle}', GOGL: 'https://plus.google.com/{handle}',
+};
+// Названия платформ из ответа 5.7 — по ним определяется соцсеть голого идентификатора.
+const ceacSocialNames = {
+  INST: ['instagram', 'инстаграм', 'инстаграмм'], FCBK: ['facebook', 'фейсбук', 'фэйсбук', 'fb'],
+  VKON: ['vk', 'вк', 'вконтакте', 'vkontakte'], YTUB: ['youtube', 'ютуб', 'ютюб'],
+  TWIT: ['twitter', 'твиттер', 'x.com', 'x'], LINK: ['linkedin', 'линкедин'], RDDT: ['reddit', 'реддит'],
+  PTST: ['pinterest', 'пинтерест'], TUMB: ['tumblr', 'тамблер'], MYSP: ['myspace', 'майспейс'],
+  FLKR: ['flickr', 'фликр'], ASKF: ['ask.fm', 'аск фм'], DUBN: ['douban', 'доубан'], TWOO: ['twoo', 'туу'],
+  VINE: ['vine', 'вайн'], YUKU: ['youku', 'юку'], SWBO: ['sina weibo', 'weibo', 'вейбо'],
+  TWBO: ['tencent weibo', 'тэнсент вэйбо'], QZNE: ['qzone', 'qq'], GOGL: ['google+', 'google plus', 'гугл плюс'],
+};
+// Сегменты пути, которые ведут на публикацию, ленту или служебную страницу, а не на профиль.
+const ceacSocialPostSegments = {
+  reel: 'reel', reels: 'reel', feed: 'ленту', feeds: 'ленту', p: 'публикацию', post: 'публикацию',
+  posts: 'публикацию', permalink: 'публикацию', status: 'публикацию', statuses: 'публикацию',
+  story: 'историю', stories: 'историю', watch: 'видео', video: 'видео', videos: 'видео',
+  photo: 'фото', photos: 'фото', album: 'альбом', albums: 'альбом', group: 'группу', groups: 'группу',
+  event: 'событие', events: 'событие', share: 'share-ссылку', 'profile.php': 'служебную страницу profile.php',
+};
+const ceacSocialHandle = /^@?[a-z0-9][a-z0-9._-]*$/i;
+const ceacSocialSkip = /^(?:none|no|n|нет)$/i;
+const ceacSocialFragment = /^[?&=/#.]|=/;
+const ceacSocialEscape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, (char) => '\\' + char);
+// Точка с коротким доменом верхнего уровня или путь — ссылка; «ivan.petrov» без слэша — идентификатор.
+const ceacSocialLinkLike = (token) => /^https?:\/\//i.test(token)
+  || (ceacLinkToken.test(token) && (/[/?#]/.test(token) || /\.[a-z]{2,3}$/i.test(token)));
+
+function ceacSocialPlatformCodes(text) {
+  const value = String(text || '');
+  if (ceacEmpty(value) || ceacNA(value) || ceacNo(value)) return [];
+  const found = [];
+  for (const [code, names] of Object.entries(ceacSocialNames)) {
+    for (const name of names) {
+      const match = new RegExp('(?<![\\p{L}\\p{N}])' + ceacSocialEscape(name) + '(?![\\p{L}\\p{N}])', 'iu').exec(value);
+      if (match) { found.push({ code, index: match.index }); break; }
+    }
+  }
+  return found.sort((a, b) => a.index - b.index).map((item) => item.code);
 }
 
+function ceacSocialPostSegment(pathname) {
+  for (const segment of String(pathname || '').split('/').filter(Boolean)) {
+    const label = ownChoice(ceacSocialPostSegments, segment.toLowerCase());
+    if (label) return label;
+  }
+  return '';
+}
+
+function ceacSocialProfileHandle(platform, pathname) {
+  const prefix = ownChoice(ceacSocialProfilePath, platform);
+  const pattern = prefix ? new RegExp('^/(?:' + prefix + ')/(@?[a-z0-9._-]+)/?$', 'i')
+    : platform === 'YTUB' ? /^\/(@[a-z0-9._-]+)\/?$/i : /^\/(@?[a-z0-9._-]+)\/?$/i;
+  return pathname.match(pattern)?.[1] || '';
+}
+
+function ceacSocialLinkEntry(token) {
+  const entry = { token, kind: 'link', platform: '', handle: '', link: '', pathname: '', post: '' };
+  let url;
+  try { url = new URL(/^https?:\/\//i.test(token) ? token : 'https://' + token); } catch { return entry; }
+  if (!/^https?:$/.test(url.protocol)) return entry;
+  entry.pathname = url.pathname;
+  entry.post = ceacSocialPostSegment(url.pathname);
+  entry.platform = ownChoice(ceacSocialPlatforms, url.hostname.replace(/^(?:www|m)\./, '')) || '';
+  entry.handle = entry.platform && !entry.post ? ceacSocialProfileHandle(entry.platform, url.pathname) : '';
+  // В DS-160 нужен адрес страницы профиля: без трекинговых параметров и без лишних слэшей.
+  entry.link = entry.handle ? 'https://' + url.host + url.pathname.replace(/\/+$/, '') : '';
+  return entry;
+}
+
+// Разбор ответа 5.7.1. Позиции сохраняются: нераспознанные фрагменты дают запись без аккаунта.
+function ceacSocialParse(value, platformCodes) {
+  const codes = platformCodes ?? ceacSocialPlatformCodes(sourceQuestionnaireAnswer({}, '5.7', questionnaireEntries));
+  const blank = (token, kind) => ({ token, kind, platform: '', handle: '', link: '', pathname: '', post: '' });
+  const entries = String(value || '').trim().split(/[\s,;]+/).filter(Boolean)
+    .filter((token) => !ceacEmpty(token) && !ceacNA(token) && !ceacNo(token) && !ceacSocialSkip.test(token))
+    .map((token) => ceacSocialLinkLike(token) ? ceacSocialLinkEntry(token)
+      : ceacSocialHandle.test(token) ? { ...blank(token, 'handle'), handle: token.replace(/^@/, '') }
+        : blank(token, 'other'));
+  const used = new Set(entries.map((entry) => entry.platform).filter(Boolean));
+  const pool = codes.filter((code) => !used.has(code));
+  for (const entry of entries) {
+    if (entry.kind !== 'handle') continue;
+    const code = pool.shift() || '';
+    const template = ownChoice(ceacSocialLinkFormat, code);
+    entry.platform = code;
+    entry.link = template ? template.replace('{handle}', entry.handle) : '';
+  }
+  for (const entry of entries) entry.account = Boolean(entry.link);
+  return entries;
+}
+
+function ceacSocialAccounts(value, platformCodes) {
+  return ceacSocialParse(value, platformCodes).map((entry) => entry.account
+    ? { platform: entry.platform, handle: entry.handle, url: entry.token, link: entry.link } : null);
+}
+
+// Полная ссылка для одного значения — в том числе для ручной правки строки идентификатора.
 function ceacSocialIdentifier(value) {
-  return /^(?:https?:\/\/)?(?:(?:www|m)\.)?instagram\.com(?:[/?#]|$)/i.test(value)
-    ? value.split('?')[0] : value;
+  const text = String(value || '');
+  const entry = ceacSocialParse(text)[0];
+  return entry?.account ? entry.link : text;
+}
+
+function ceacSocialEntryComments(entry) {
+  const comments = [];
+  const text = String(entry?.token || '');
+  if (entry?.kind === 'other') {
+    if (ceacSocialFragment.test(text)) {
+      comments.push('Не удалось разобрать фрагмент «' + text + '» — проверьте, не разорвана ли ссылка.');
+    }
+    return comments;
+  }
+  if (ceacCyrillic.test(text)) comments.push('В ссылке кириллица — замените на латиницу.');
+  const path = String(entry?.pathname || '');
+  if (/\/share\//i.test(path)) {
+    comments.push('Ссылка /share/: идентификатор чувствителен к регистру. Это не ссылка на профиль — впишите имя аккаунта вручную.');
+    return comments;
+  }
+  if (/\/in\//i.test(path)) comments.push('Ссылка /in/: идентификатор чувствителен к регистру — сохраните регистр букв.');
+  if (entry.kind === 'handle') {
+    comments.push(entry.account
+      ? 'В опроснике указан идентификатор без ссылки — подставлена ссылка на профиль.'
+      : 'Идентификатор «' + text + '» без ссылки: не удалось определить соцсеть — укажите ссылку целиком.');
+  } else if (entry.post) {
+    comments.push('Ссылка ведёт на ' + entry.post + ', а не на страницу профиля — укажите ссылку на профиль.');
+  } else if (!entry.platform) {
+    comments.push('Соцсеть по ссылке не входит в список DS-160 — укажите её в блоке Additional Social Media.');
+  } else if (!entry.account) {
+    comments.push('Ссылка не похожа на страницу профиля — проверьте адрес.');
+  }
+  return comments;
 }
 
 function ceacListValue(value, mode, index, field) {
   if (mode.startsWith('list-social-')) {
-    const account = ceacSocialAccounts(value).filter(Boolean)[index];
-    return (mode === 'list-social-handle' ? ceacSocialIdentifier(account?.url || '') : account?.platform) || '';
+    const account = ceacSocialAccounts(value)[index];
+    return (mode === 'list-social-handle' ? account?.link : account?.platform) || '';
   }
   const item = ceacListItems(value, mode, field)[index] || '';
   if (mode === 'list-phone') return ceacPhoneCandidate(item);
@@ -1469,31 +1595,6 @@ function ceacCyrillicComment(value, subject) {
 
 function ceacAlnumText(value) {
   return String(value || '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-}
-
-function ceacSocialLinks(value) {
-  return String(value || '').trim().split(/[\s,;]+/).filter((item) => ceacLinkToken.test(item)).map((item) => {
-    try {
-      const url = new URL(/^https?:\/\//i.test(item) ? item : 'https://' + item);
-      const hostname = url.hostname.replace(/^(?:www|m)\./, '');
-      const platform = ownChoice(ceacSocialPlatforms, hostname);
-      if (!platform && !ceacCyrillic.test(hostname)) return null;
-      return { url: item, pathname: url.pathname, hostname, platform };
-    } catch { return null; }
-  }).filter(Boolean);
-}
-
-function ceacSocialLinkComments(link) {
-  const comments = [];
-  const text = String(link?.url || '');
-  const path = String(link?.pathname || '');
-  if (ceacCyrillic.test(text)) comments.push('В ссылке кириллица — замените на латиницу.');
-  if (/\/share\//i.test(path)) {
-    comments.push('Ссылка /share/: идентификатор чувствителен к регистру. Это не ссылка на профиль — впишите имя аккаунта вручную.');
-  } else if (/\/in\//i.test(path)) {
-    comments.push('Ссылка /in/: идентификатор чувствителен к регистру — сохраните регистр букв.');
-  }
-  return comments;
 }
 
 function ceacSpouseSurnameComment(spouse, applicant) {

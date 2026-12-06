@@ -219,28 +219,24 @@ function i20CaptionText(items) {
   return sentence ? value : 'Форма I-20: ' + value;
 }
 
-function socialLinksForRow(match, value) {
+function socialCommentsForRow(match, value) {
+  const mode = match?.binding?.mode;
   const raw = (match?.entries || []).map((entry) => entry.raw ?? entry.answer).join(' ');
-  const links = ceacSocialLinks(raw);
-  if (!links.length) return [];
-  const accounts = ceacSocialAccounts(raw).filter(Boolean);
   const part = Number(match?.binding?.part || 0);
-  const picked = [];
-  const wanted = String(value || '').trim();
-  const account = accounts.find((item) => ceacSocialIdentifier(item.url) === wanted);
-  if (account) {
-    const found = links.find((link) => link.url === account.url);
-    if (found) picked.push(found);
+  const entries = ceacSocialParse(raw);
+  if (mode === 'list-social-handle') {
+    const wanted = String(value || '').trim();
+    const own = entries.find((entry) => entry.account && (entry.link === wanted || entry.token === wanted));
+    return own ? ceacSocialEntryComments(own) : [];
   }
-  if (!picked.length && part === 0) picked.push(links[Math.min(part, links.length - 1)]);
-  // Ссылки, из которых не получилось имя аккаунта, показываем один раз — на первой строке.
-  if (part === 0) {
-    for (const link of links) {
-      if (picked.includes(link) || accounts.some((item) => item.url === link.url)) continue;
-      picked.push(link);
-    }
+  // Строка идентификатора скрыта, пока не выбрана платформа, поэтому замечания по
+  // нераспознанным фрагментам показываем на строке платформы — и один раз, на первой.
+  if (part !== 0) return [];
+  const comments = [];
+  for (const entry of entries) {
+    if (!entry.account) comments.push(...ceacSocialEntryComments(entry));
   }
-  return picked;
+  return [...new Set(comments)];
 }
 
 function rowComments(items, match) {
@@ -257,8 +253,8 @@ function rowComments(items, match) {
     const note = ceacCyrillicComment(value, 'Номер паспорта');
     if (note) comments.push(note);
   }
-  if (mode === 'list-social-handle') {
-    for (const link of socialLinksForRow(match, value)) comments.push(...ceacSocialLinkComments(link));
+  if (mode === 'list-social-platform' || mode === 'list-social-handle') {
+    comments.push(...socialCommentsForRow(match, value));
   }
   return comments;
 }
