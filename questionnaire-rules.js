@@ -527,6 +527,33 @@ function organizationParticipationDetails(value) {
 
 const questionnaireQuotedName = /(«[^»]+»|“[^”]+”|"[^"]+")/gu;
 
+function passportIssuancePlace(value) {
+  const text = String(value ?? '').trim();
+  const countryField = ceacFieldCatalog.pages['passport_visa_info.aspx']
+    .find(({ name }) => name.endsWith('$ddlPPT_ISSUED_IN_CNTRY'));
+  const countryOptions = ceacFieldCatalog.options[countryField.options];
+  const countryCode = (name) => {
+    const key = questionnaireKeyText(countryCandidate(name));
+    if (!key) return '';
+    if (key === 'united states') return 'USA';
+    return countryOptions.find(([code, label]) => code
+      && (key === questionnaireKeyText(code) || key === questionnaireKeyText(label)))?.[0] ?? '';
+  };
+  const country = countryCode(text);
+  if (country) return { country, city: '' };
+  const separators = [...text.matchAll(/[,;]/gu)];
+  // Some country labels contain commas, so check the longest prefix first.
+  for (const { index } of separators.reverse()) {
+    const country = countryCode(text.slice(0, index));
+    if (!country) continue;
+    const city = text.slice(index + 1).trim();
+    return { country, city: ceacEmpty(city) ? '' : city };
+  }
+  const parts = text.split(/[,;]/u);
+  const city = parts.length === 2 ? parts[1].trim() : parts.length === 1 ? text : '';
+  return { country: '', city: ceacEmpty(city) ? '' : city };
+}
+
 function normalizeQuestionnaireValue(field, answers, binding = {}) {
   const { mode, part } = binding;
   const present = answers.filter((answer) => !emptyQuestionnaireAnswer(answer)).map((answer) => answer.trim());
@@ -597,8 +624,8 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   if (mode === 'passport-type' && /^(?:загранпаспорт|заграничный паспорт|паспорт гражданина рф для выезда за границу)$/i.test(key)) return 'R';
   if (mode === 'companion-name') return value.match(/^([\p{L}'’-]+)\s+([\p{L}'’-]+)$/u)?.[part + 1] || '';
   if (mode === 'issuance-place') {
-    const place = value.match(/^([^,;]+)[,;]\s*([^,;]+)$/);
-    return part === 0 ? countryCandidate(place?.[1]) : place?.[2].trim() || '';
+    const { country, city } = passportIssuancePlace(value);
+    return part === 0 ? country : city;
   }
   if (mode === 'residence-country') {
     const country = value.split(/[,;]|\s+[—–-]\s+|\s+(?=резидент|постоянн|пмж|внж)/i)[0];
@@ -667,7 +694,7 @@ const questionnaireModeHints = {
   'stay-count': 'Срок в виде «3 месяца» → число.',
   'stay-unit': 'Срок в виде «3 месяца» → единица времени.',
   'companion-name': 'Из двух слов берётся фамилия или имя по порядку в опроснике.',
-  'issuance-place': 'Берётся страна или город из ответа в формате «страна, город».',
+  'issuance-place': 'Укажите город или страну и город через запятую.',
   refusal: 'Да хотя бы в одном ответе → Yes. Два «Нет» → подсказка No. Проверьте, отзывалось ли заявление на въезд.',
   petition: 'Да → Yes. Нет → подсказка No. Проверьте, подавал ли кто-то петицию от вашего имени.',
   'passport-type': 'В DS-160 нужен тип паспорта: обычный, служебный, дипломатический или иной. Проверьте документ.',

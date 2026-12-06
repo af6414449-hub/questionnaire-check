@@ -89,6 +89,7 @@ function answerForQuestion(items) {
   if (mode === 'companion-name' || mode === 'driver-license' || mode === 'issuance-place') {
     const pair = [part(0), part(1)].map((item) => item && displayValue(item));
     if (mode === 'driver-license' && !pair[0]) return pair[1] ?? null;
+    if (mode === 'issuance-place') return pair.filter(Boolean).join(', ');
     return pair.every(Boolean) ? pair.join(mode === 'companion-name' ? ' ' : ', ') : null;
   }
   if (byMode('passport-number')) return byMode('passport-number').value;

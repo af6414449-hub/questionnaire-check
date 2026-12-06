@@ -82,7 +82,13 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
         } else add(rank, control, 'Сверьте дату в опроснике. Ожидается действительная календарная дата.', unanswered);
       } else if (unanswered
           && !['tbxCURR_MONTHLY_SALARY', 'tbxExplainOtherPresentOccupation', 'tbxPREV_VISA_REFUSED_EXPL', 'ddlPayerRelationship'].includes(control)) {
-        missing(rank, control, exception
+        const onlyCountry = control === 'tbxPPT_ISSUED_IN_CITY' && raw.some((answer) => {
+          const { country, city } = passportIssuancePlace(answer);
+          return country && !city;
+        });
+        missing(rank, control, onlyCountry
+          ? 'Указана только страна. Уточните город выдачи паспорта.'
+          : exception
           ? 'Уточните значение или подтвердите, что поле не применимо либо данные неизвестны.'
           : 'Обязательное поле. Уточните значение.');
       }
