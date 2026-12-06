@@ -38,8 +38,8 @@ const questionnaireBindings = {
   },
   4: {
     rblOtherPersonsTravelingWithYou: '3.11',
-    'dlTravelCompanions/ctl00/tbxSurname': ['3.11.1', 'companion-name', 0],
-    'dlTravelCompanions/ctl00/tbxGivenName': ['3.11.1', 'companion-name', 1],
+    'dlTravelCompanions/ctl00/tbxSurname': ['3.11.1', 'companion-name', 1],
+    'dlTravelCompanions/ctl00/tbxGivenName': ['3.11.1', 'companion-name', 0],
     'dlTravelCompanions/ctl00/ddlTCRelationship': ['3.11.2', 'relationship'],
   },
   5: {
