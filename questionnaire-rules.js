@@ -432,12 +432,15 @@ function occupationChoice(value, field) {
     ?? (/^врач[-–][а-яё]+$/iu.test(key) ? 'MH' : 'O');
 }
 
-const incomeCurrency = /(?:₽|\$|€|₸|руб(?:\.|лей|ля)?|тенге|доллар(?:ов|а)?|евро|RUB|USD|EUR|KZT|AED|GBP)/iu;
+const incomeCurrencyLabel = '[A-Z]{3}|руб(?:\\.|лей|ля|ль)?|тенге|доллар(?:ов|а)?|евро|сом(?:ов|они)?|сум(?:ов)?|дирхам(?:ов|а)?|лари|фунт(?:ов|а)?|юан(?:ь|ей|я)|[₽$€₸£¥₹₺₩₴₪₫₱₦฿]';
+const incomeCurrencyPrefix = new RegExp('^(?:' + incomeCurrencyLabel + ')\\s*(?=\\d)', 'iu');
+const incomeCurrencySuffix = new RegExp('(?<=\\d)\\s*(?:' + incomeCurrencyLabel + ')$', 'iu');
 function monthlyIncomeAmount(value) {
-  const amount = value.trim().replace(/\s*(?:в месяц|\/\s*мес\.?|per month|monthly)$/iu, '').trim();
-  const currency = amount.match(incomeCurrency);
-  const digits = currency ? amount.replace(currency[0], '').trim() : amount;
-  return /^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)$/u.test(digits) ? digits.replace(/\s/gu, '') : '';
+  const amount = String(value ?? '').trim().replace(/\s*(?:в месяц|\/\s*мес\.?|per month|monthly)$/iu, '').trim()
+    .replace(incomeCurrencyPrefix, '').replace(incomeCurrencySuffix, '').trim().replace(/\p{Zs}/gu, ' ');
+  const whole = amount.replace(/[.,]00$/, '');
+  if (!/^(?:\d+|\d{1,3}([ ,.])\d{3}(?:\1\d{3})*)$/u.test(whole)) return '';
+  return whole.replace(/[ ,.]/g, '');
 }
 
 function questionnaireAnswerPart(raw, mode, partial) {
@@ -584,7 +587,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   if (mode === 'occupation-explanation') {
     return ceacEmpty(value) || occupationChoice(value, {}) === 'N' || /^(?:другое|other)$/i.test(key) ? '' : value;
   }
-  if (mode === 'monthly-income') return value.replace(/\D/g, '');
+  if (mode === 'monthly-income') return monthlyIncomeAmount(value);
   if (mode === 'course-of-study' && /^(?:общее среднее образование|среднее общее образование|среднее образование|secondary general education|general secondary education)$/i.test(key)) return 'ACADEMIC';
   if (mode === 'always-no') return 'N';
   if (mode === 'default-no') return value ? (key === 'да' || key === 'yes' || key === 'y' ? 'Y' : 'N') : 'N';

@@ -693,7 +693,7 @@ function showQuestionnaire() {
     const line = document.createElement('div');
     line.textContent = message;
     cell.append(line);
-  });
+  }, scheduleRender);
   yesNoComments(commentRows, commentContexts, (rank, control, message) => {
     if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);

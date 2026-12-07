@@ -103,19 +103,20 @@ td.comment div + div { margin-top: 4px; }
 #activity-timeline[open] > summary { border-bottom: 1px solid var(--border); }
 #activity-timeline h2 { display: none; }
 .activity-window { display: inline-block; margin: 0; color: var(--muted); font-size: 12px; }
-.activity-scroll { overflow-x: auto; }
-.activity-grid { display: grid; grid-template-columns: minmax(123px, .7fr) minmax(305px, 3fr); gap: 0 10px; align-items: center; }
+.activity-scroll { overflow-x: auto; overflow-y: hidden; }
+.activity-grid { display: grid; grid-template-columns: minmax(123px, .7fr) minmax(305px, 3fr); gap: 0 8px; align-items: center; }
 .activity-axis, .activity-track { position: relative; }
 .activity-axis { grid-column: 2; height: 34px; font-size: 11px; color: var(--muted); }
 .activity-axis span { position: absolute; bottom: 0; }
 .activity-axis::after { content: ""; position: absolute; z-index: 2; top: 32px; bottom: -240px; left: var(--activity-cutoff-left, 0%); width: 1px; border-left: 1px dashed #8ca0aa; pointer-events: none; }
 .activity-cutoff { z-index: 3; top: 15px !important; bottom: auto !important; color: var(--muted); font-weight: 650; transform: translateX(-50%); white-space: nowrap; background: white; padding: 0 3px; }
 .activity-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
-.activity-track { height: 11px; border-radius: 0; background: #eaf0f3; }
+.activity-track { height: 9px; border-radius: 0; background: #eaf0f3; }
 .activity-bar { position: absolute; inset-block: 0; min-width: 3px; border-radius: 0; background: var(--activity-color, #377c9d); }
 #activity-timeline [data-kind="current"] { --activity-color: #267751; }
 #activity-timeline [data-kind="education"] { --activity-color: #7562a5; }
 #activity-timeline [data-kind="gap"] { --activity-color: #c56458; }
+#activity-timeline [data-kind="gap"][data-severity="short"] { --activity-color: #267751; }
 .activity-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--muted); font-size: 11px; }
 .activity-legend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; background: var(--activity-color, #377c9d); }
 .activity-notes { margin: 7px 0 0; padding-left: 18px; font-size: 12px; }

@@ -1,3 +1,5 @@
+import { estimateMonthlyIncomeUsd } from './income-rates.js';
+
 // Проверки правого столбца. Даты и сравнения используют активные значения DS-160.
 const historicCities = new Map([
   ['Санкт-Петербург', ['Leningrad', 'Ленинград']],
@@ -43,7 +45,7 @@ function optionalBlankComment(field, control) {
     || /(?:StateProvince|_PROVINCE|POSTAL_CD|PostalZIPCode|ZIPCode|ADDR_LN2|StreetAddress2|Addr2)$/i.test(control);
 }
 
-export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, add) {
+export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, add, refresh) {
   const at = (rank, key) => rows.get(rank)?.get(key)?.value?.trim() || '';
   const source = (ref) => sourceQuestionnaireAnswer(state, ref, entries);
   const missingRequired = new Set();
@@ -141,16 +143,24 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
     }
   }
   const salary = source('11.6');
-  if (rows.get(12)?.has('tbxCURR_MONTHLY_SALARY') && !ceacNA(salary)) {
+  const salaryItem = rows.get(12)?.get('tbxCURR_MONTHLY_SALARY');
+  if (salaryItem && !ceacNA(salary)) {
     const salaryMissing = missingRequired.has('12|tbxCURR_MONTHLY_SALARY');
-    if (/\b(?:annual|yearly)\b|(?:в год|годов|\/\s*год)/iu.test(salary)) {
+    const salaryValue = at(12, 'tbxCURR_MONTHLY_SALARY');
+    const amount = salaryItem.manual ? monthlyIncomeAmount(salaryValue) : monthlyIncomeAmount(salary);
+    if (!salaryItem.manual && /\b(?:annual|yearly)\b|(?:в год|годов|\/\s*год)/iu.test(salary)) {
       add(12, 'tbxCURR_MONTHLY_SALARY', 'Указан годовой доход. Уточните месячную сумму в местной валюте.', salaryMissing);
-    } else if (!ceacEmpty(salary) && !monthlyIncomeAmount(salary)) {
+    } else if (!amount && !ceacEmpty(salaryItem.manual ? salaryValue : salary)) {
       add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните одну месячную сумму и валюту. В поле DS-160 нужна сумма цифрами.', salaryMissing);
-    } else if (!at(12, 'tbxCURR_MONTHLY_SALARY')) {
+    } else if (!amount) {
       add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните месячный доход и валюту либо применимость поля.', salaryMissing);
-    } else if (!incomeCurrency.test(salary)) {
-      add(12, 'tbxCURR_MONTHLY_SALARY', 'Подтвердите, что сумма указана в местной валюте за месяц.');
+    } else {
+      const estimate = estimateMonthlyIncomeUsd(Number(amount), at(12, 'ddlEmpSchCountry'), refresh);
+      if (estimate && estimate.usd < 1500) {
+        const usd = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(estimate.usd);
+        const rateDate = estimate.rateDate ? ' по курсу на ' + estimate.rateDate.toLocaleDateString('ru-RU', { timeZone: 'UTC' }) : '';
+        add(12, 'tbxCURR_MONTHLY_SALARY', 'Месячный доход ниже 1 500 USD. Примерно ' + usd + ' USD при пересчёте из ' + estimate.currency + rateDate + '.');
+      }
     }
   }
 
@@ -419,25 +429,27 @@ function reviewWorkContinuity(work, lastEducationEnd, today, timeline, add) {
     .sort((a, b) => a.start.earliest - b.start.earliest || b.end.latest - a.end.latest);
   let coveredUntil = boundary;
   let previous;
-  const warning = (next, end, message) => {
-    timeline.gaps.push({ start: coveredUntil, end, message });
+  const addGap = (next, end, message) => {
+    if (end <= coveredUntil) return;
+    const start = coveredUntil;
+    const long = end > shiftCalendarMonths(start, 6);
+    timeline.gaps.push({ start, end, severity: long ? 'long' : 'short', message: long ? message : '' });
+    if (!long) return;
     if (previous?.end.date) add(previous.rank, previous.end.date.control, message);
     else if (next?.start.date && next.rank !== 12) add(next.rank, next.start.date.control, message);
   };
   for (const period of periods) {
-    if (period.start.earliest > shiftCalendarMonths(coveredUntil, 6)) {
-      warning(period, period.start.earliest, previous
-        ? 'Между местами работы больше 6 месяцев. Уточните деятельность в этот период.'
-        : 'До начала работы в проверяемом периоде больше 6 месяцев. Уточните деятельность в это время.');
-    }
+    if (period.start.earliest > coveredUntil) addGap(period, period.start.earliest, previous
+      ? 'Между местами работы больше 6 месяцев. Уточните деятельность в этот период.'
+      : 'До начала работы в проверяемом периоде больше 6 месяцев. Уточните деятельность в это время.');
     const end = Math.min(period.end.latest, today);
     if (end > coveredUntil) {
       coveredUntil = end;
       previous = period;
     }
   }
-  if (today > shiftCalendarMonths(coveredUntil, 6)) {
-    warning(null, today, previous
+  if (today > coveredUntil) {
+    addGap(null, today, previous
       ? 'После окончания работы до сегодняшнего дня больше 6 месяцев. Уточните деятельность в этот период.'
       : 'В проверяемом периоде больше 6 месяцев без дат работы. Уточните деятельность и даты.');
   }
@@ -460,6 +472,7 @@ function reviewContacts(rows, at, add) {
   }
   const seenAddresses = new Set();
   const applicantSurname = ceacAlnumText(at(1, 'tbxAPP_SURNAME'));
+  const homeCountry = questionnaireKeyText(at(6, 'ddlCountry'));
   const applicantPhones = new Set();
   const applicantEmails = new Set();
   for (const control of rows.get(6)?.keys() ?? []) {
@@ -481,6 +494,10 @@ function reviewContacts(rows, at, add) {
       add(15, control, 'Телефон контакта совпадает с телефоном заявителя. Сверьте номер.');
     } else if (/\/tbxADD_POC_EMAIL_ADDR$/.test(control) && applicantEmails.has(value.toLowerCase())) {
       add(15, control, 'Email контакта совпадает с email заявителя. Сверьте адрес.');
+    }
+    if (/\/ddlADD_POC_ADDR_CTRY$/.test(control) && homeCountry && value
+      && questionnaireKeyText(value) !== homeCountry) {
+      add(15, control, 'Страна проживания контакта отличается от страны проживания заявителя. Сверьте адрес.');
     }
     if (!/\/tbxADD_POC_ADDR_LN1$/.test(control)) continue;
     const prefix = control.replace(/tbxADD_POC_ADDR_LN1$/, '');

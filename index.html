@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self' https://open.er-api.com/v6/latest/USD; base-uri 'none'; form-action 'none'">
   <title>Проверка опросника DS-160</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -29,6 +29,7 @@
         <span id="status" role="status"></span>
         <span id="i20-status" role="status"></span>
         <span id="draft-status" role="status"></span>
+        <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">Rates by ExchangeRate-API</a>
         <label id="i20-choice" hidden>Страница заявителя <select id="i20-page"></select></label>
       </div>
     </section>

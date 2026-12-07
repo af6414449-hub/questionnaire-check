@@ -71,10 +71,11 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
       label.title = (name ? kindLabels[kind] + ' · ' + name : kindLabels[kind]);
       const track = document.createElement('div');
       track.className = 'activity-track';
-      for (const { start, end } of segments) {
+      for (const { start, end, severity } of segments) {
         const bar = document.createElement('span');
         bar.className = 'activity-bar';
         bar.dataset.kind = kind;
+        if (severity) bar.dataset.severity = severity;
         const dates = formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + durationText(start, end);
         bar.title = dates;
         bar.setAttribute('role', 'img');
@@ -97,7 +98,7 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
     content.append(scroll);
   }
   const messages = [...new Set(notes)];
-  messages.push(...gaps.map(({ start, end, message }) => formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + durationText(start, end) + ' · ' + message));
+  messages.push(...gaps.filter(({ message }) => message).map(({ start, end, message }) => formatDate.format(start) + ' — ' + formatDate.format(end) + ' · ' + durationText(start, end) + ' · ' + message));
   if (messages.length) {
     const list = document.createElement('ul');
     list.className = 'activity-notes';
