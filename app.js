@@ -373,7 +373,19 @@ function fieldRow(items, rank, titleText, isDate = false) {
       .map((item) => [item, item.i20.value]);
     if (updates.length) note.classList.add('i20-difference');
     const documentDates = hinted.find((item) => item.i20.documentDates)?.i20.documentDates;
-    note.textContent = documentDates ? ['Форма I-20', ...documentDates].join('\n') : i20CaptionText(hinted);
+    if (documentDates) {
+      const label = document.createElement('span');
+      label.textContent = 'Форма I-20';
+      note.append(label);
+      for (const date of documentDates) {
+        note.append(document.createElement('br'));
+        const strong = document.createElement('strong');
+        strong.textContent = date;
+        note.append(strong);
+      }
+    } else {
+      note.textContent = i20CaptionText(hinted);
+    }
     note.title = i20Title;
     commentCell.append(note);
     if (updates.length) note.prepend(commentAction('Подставить значение из I-20', () => applyCommentValues(updates)));
