@@ -144,7 +144,8 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   }
   const salary = source('11.6');
   const salaryItem = rows.get(12)?.get('tbxCURR_MONTHLY_SALARY');
-  if (salaryItem && !ceacNA(salary)) {
+  const hasTripSponsor = ['O', 'C'].includes(at(3, 'ddlWhoIsPaying'));
+  if (salaryItem && !ceacNA(salary) && !hasTripSponsor) {
     const salaryMissing = missingRequired.has('12|tbxCURR_MONTHLY_SALARY');
     const salaryValue = at(12, 'tbxCURR_MONTHLY_SALARY');
     const amount = salaryItem.manual ? monthlyIncomeAmount(salaryValue) : monthlyIncomeAmount(salary);
@@ -156,15 +157,21 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
       add(12, 'tbxCURR_MONTHLY_SALARY', 'Уточните месячный доход и валюту либо применимость поля.', salaryMissing);
     } else {
       const estimate = estimateMonthlyIncomeUsd(Number(amount), at(12, 'ddlEmpSchCountry'), refresh);
-      if (estimate && estimate.usd < 1500) {
+      if (estimate && estimate.usd < 1300) {
         const usd = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(estimate.usd);
         const rateDate = estimate.rateDate ? ' по курсу на ' + estimate.rateDate.toLocaleDateString('ru-RU', { timeZone: 'UTC' }) : '';
-        add(12, 'tbxCURR_MONTHLY_SALARY', 'Месячный доход ниже 1 500 USD. Примерно ' + usd + ' USD при пересчёте из ' + estimate.currency + rateDate + '.');
+        add(12, 'tbxCURR_MONTHLY_SALARY', 'Месячный доход ниже 1 300 USD. Примерно ' + usd + ' USD при пересчёте из ' + estimate.currency + rateDate + '.');
       }
     }
   }
 
   const payer = at(3, 'ddlWhoIsPaying');
+  const companionsAnswer = at(4, 'rblOtherPersonsTravelingWithYou');
+  if (hasTripSponsor && ['Y', 'YES', 'ДА'].includes(companionsAnswer.toUpperCase())) {
+    const companionControl = [...(rows.get(4)?.keys() ?? [])].find((control) => /\/tbxSurname$/.test(control))
+      || 'rblOtherPersonsTravelingWithYou';
+    add(4, companionControl, 'Проверьте, что сопровождающие не оформляются как F-2, если у заявителя есть собственный спонсор.');
+  }
   if (payer === 'O' && !at(3, 'ddlPayerRelationship')) {
     missing(3, 'ddlPayerRelationship', 'Уточните, кем плательщик приходится заявителю.');
   }
