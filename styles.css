@@ -94,6 +94,7 @@ td.comment div + div { margin-top: 4px; }
 .date-edit { display: flex; flex-wrap: wrap; gap: 5px; }
 .date-edit > * { flex: 1 1 60px; }
 .i20-value { color: #17613a; white-space: pre-line; }
+.i20-value.i20-difference { color: #a33b32; }
 .comment-action { float: left; margin: 0 5px 1px 0; padding: 0 4px; border: 1px solid #aebfc8; border-radius: 4px; background: #fff; color: #13536d; cursor: pointer; }
 .comment-action:hover { background: #eaf3f7; }
 .edit textarea.shared-list-input { field-sizing: content; min-height: 3.5em; }

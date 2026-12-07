@@ -232,6 +232,10 @@ function ceacEditor(item, part, title) {
 }
 
 const i20Title = 'Форма I-20 — документ SEVIS о визовой поддержке (Certificate of Eligibility for Nonimmigrant (F/M) Student Status). Здесь указано, что в ней написано.';
+function sameI20Value(left, right) {
+  return String(left ?? '').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US')
+    === String(right ?? '').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('en-US');
+}
 
 function i20GroupValue(items) {
   const dated = items.find((item) => item.i20?.dateValue);
@@ -365,11 +369,13 @@ function fieldRow(items, rank, titleText, isDate = false) {
   if (hinted.length) {
     const note = document.createElement('div');
     note.className = 'i20-value';
+    const updates = hinted.filter(({ i20, value }) => i20.value && !sameI20Value(i20.value, value))
+      .map((item) => [item, item.i20.value]);
+    if (updates.length) note.classList.add('i20-difference');
     const documentDates = hinted.find((item) => item.i20.documentDates)?.i20.documentDates;
     note.textContent = documentDates ? ['Форма I-20', ...documentDates].join('\n') : i20CaptionText(hinted);
     note.title = i20Title;
     commentCell.append(note);
-    const updates = hinted.filter(({ i20, value }) => i20.value && i20.value !== value).map((item) => [item, item.i20.value]);
     if (updates.length) note.prepend(commentAction('Подставить значение из I-20', () => applyCommentValues(updates)));
   }
   const duplicate = !inactive && !field.options.length && ceacRepeatedFragment(items[0].value);
