@@ -757,7 +757,7 @@ function showQuestionnaire() {
       const commas = raw.match(/,/g)?.length ?? 0;
       const needsListReview = !commas || count !== commas + 1;
       const line = document.createElement('div');
-      line.toggleAttribute('data-informational', !needsListReview);
+      line.setAttribute('data-informational', '');
       line.textContent = (mode === 'list-country' ? 'Стран: ' : 'Языков: ') + count + '.'
         + (needsListReview ? ' Перепроверьте список: разделите элементы запятыми и проверьте количество.' : '');
       cell.append(line);
@@ -813,14 +813,16 @@ function showQuestionnaire() {
   const sectionNotes = [...sectionBlocks].map(([rank, section]) => {
     const label = section.querySelector('.section-heading').textContent;
     const commentFields = [...section.querySelectorAll('tr:not(.is-inactive) > td.comment')];
-    section.toggleAttribute('data-has-comments', commentFields.some((cell) => cell.textContent.trim()));
     const fields = new Set();
+    let hasWarning = false;
     for (const cell of commentFields) {
-      if ([...cell.children].some(needsAttention)) {
-        fields.add(sectionsWithData.has(rank) || cell.hasAttribute('data-individual-summary')
-          ? summaryFieldName(rank, cell.parentElement) : 'весь блок');
-      }
+      const warnings = [...cell.children].filter(needsAttention);
+      if (!warnings.length) continue;
+      hasWarning ||= warnings.some((line) => !line.classList.contains('i20-value'));
+      fields.add(sectionsWithData.has(rank) || cell.hasAttribute('data-individual-summary')
+        ? summaryFieldName(rank, cell.parentElement) : 'весь блок');
     }
+    section.toggleAttribute('data-has-comments', hasWarning);
     return { label, fields: [...fields] };
   });
   renderActivityTimeline(activityTimeline, timeline, sectionNotes);

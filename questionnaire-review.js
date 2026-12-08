@@ -41,6 +41,7 @@ function passportNumberFormatComment(value, issuer, issued, expires) {
 
 function optionalBlankComment(field, control) {
   return /^(?:tbxAPP_SSN[123]|tbxAPP_TAX_ID|tbxAPP_MOBILE_TEL)$/.test(control)
+    || (field.type === 'text' && /(?:_ADDR_STATE|_ISSUED_IN_STATE)$/i.test(control))
     || /(?:state\s*\/\s*province|street address.*line 2|postal zone|postal code|zip code)/i.test(field.title)
     || /(?:StateProvince|_PROVINCE|POSTAL_CD|PostalZIPCode|ZIPCode|ADDR_LN2|StreetAddress2|Addr2)$/i.test(control);
 }

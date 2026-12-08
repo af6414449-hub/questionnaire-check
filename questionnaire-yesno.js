@@ -1,6 +1,11 @@
 // Комментарии правого столбца для вопросов да/нет, на которые в опроснике нет ответа.
 // Пустой ответ на такой вопрос движок считает «нет», поэтому зависящие от него поля
 // показываются по умолчанию — это и объясняют сообщения ниже.
+const requiredYesNoQuestions = new Map([
+  [9, 'rblUS_IMMED_RELATIVE_IND'],
+  [14, 'rblCOUNTRIES_VISITED_IND'],
+]);
+
 export function yesNoComments(rows, contexts, add) {
   for (const [rank, items] of rows) {
     const context = contexts.get(rank);
@@ -9,7 +14,7 @@ export function yesNoComments(rows, contexts, add) {
       if (item.match.binding.mode === 'security-answer') continue;
       if (context.yesNo(control) && ceacEmpty(item.value)) {
         add(rank, control, 'Ответа в опроснике нет — в DS-160 нужно выбрать Yes или No.',
-          rank === 14 && control === 'rblCOUNTRIES_VISITED_IND');
+          requiredYesNoQuestions.get(rank) === control);
       }
       const when = item.rule?.when;
       if (!when) continue;
