@@ -363,7 +363,7 @@ function reviewPeriods(rows, at, source, i20Match, add) {
       if (!previous || entry.end.latest > previous.end.latest) previous = entry;
     }
   }
-  if (at(13, 'rblPreviouslyEmployed') !== 'N') {
+  if (at(13, 'rblPreviouslyEmployed') !== 'N' || rows.get(13)?.get('rblPreviouslyEmployed')?.onlyOlderWork) {
     // Учитываем записи из опросника сверх количества строк в карте CEAC.
     const from = ['12.7', ...previousEmploymentSource.find(([[key]]) => key === 'EmpDateFrom:date').slice(1).map((id) => '@' + id)];
     for (const [index, ref] of historySections.dtlPrevEmpl.ends.entries()) {

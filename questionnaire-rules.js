@@ -2133,6 +2133,8 @@ function previousHistoryOrder(state, deviceDate = new Date(), { includeUnconfirm
       && (earliest == null || latest >= boundary && earliest <= today)).map(({ index }) => index) : [];
     return [prefix, {
       hasEntries: entries.length > 0,
+      onlyOlderWork: config.employment && entries.length > 0
+        && entries.every(({ latest }) => latest != null && latest < boundary),
       indices: includeUnconfirmed ? [...eligible, ...unconfirmed] : eligible,
       unconfirmed,
       ...(liveFields && { destinations: new Map([...(destinations.get(prefix) || [])].map((slot, index) => [slot, index])) }),
@@ -2169,6 +2171,7 @@ const blankQuestionnaireChoices = {
 
 function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries, history) {
   const control = questionnaireControl(field);
+  if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.onlyOlderWork) return 'N';
   if (match?.binding.mode === 'security-answer') {
     const [answer] = answers;
     if (emptyQuestionnaireAnswer(answer)) {

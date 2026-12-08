@@ -408,6 +408,12 @@ function fieldRow(items, rank, titleText, isDate = false) {
     line.textContent = note;
     commentCell.append(line);
   }
+  if (!inactive && items[0].onlyOlderWork) {
+    const line = document.createElement('div');
+    line.setAttribute('data-informational', '');
+    line.textContent = 'Все указанные места работы закончились более пяти лет назад.';
+    commentCell.append(line);
+  }
   return row;
 }
 
@@ -639,7 +645,8 @@ function showQuestionnaire() {
       if (date && !match.binding.dateKey) {
         Object.assign(match.binding, { dateKey: date[1] + date[2] + ':date', datePart: date[3].toLowerCase() });
       }
-      const item = { field, match, rule, value, derived, answers, key, manual, inactive, hideComments,
+      const onlyOlderWork = control === 'rblPreviouslyEmployed' && value === 'N' && history.dtlPrevEmpl.onlyOlderWork;
+      const item = { field, match, rule, value, derived, answers, key, manual, inactive, hideComments, onlyOlderWork,
         i20, translation: computed.pendingTranslation };
       if (match.binding.mode === 'ssn') {
         if (!ssn.length) rowData.push({ ssn });
