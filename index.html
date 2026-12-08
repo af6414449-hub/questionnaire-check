@@ -9,7 +9,6 @@
 </head>
 <body>
   <main>
-    <h1>Проверка опросника DS-160</h1>
     <section class="intake" aria-label="Опросник и форма I-20">
       <div class="intake-row">
         <div class="source-field">
@@ -17,11 +16,20 @@
           <textarea id="source" rows="1" placeholder="Вставьте текст опросника" spellcheck="false"></textarea>
         </div>
         <div class="intake-actions">
-          <button class="header-button" id="choose-i20" type="button" title="Перетащите PDF сюда или нажмите">Загрузить I-20</button>
+          <button class="header-button" id="i20-action" type="button" title="Перетащите PDF сюда или нажмите">Загрузить I-20</button>
           <input id="i20-file" type="file" accept=".pdf,application/pdf" hidden>
-          <button class="header-button" id="remove-i20" type="button" hidden>Удалить I-20</button>
-          <button class="header-button" id="download-questionnaire" type="button" hidden>Скачать опросник</button>
-          <button class="header-button" id="copy-questionnaire" type="button" hidden>Скопировать опросник</button>
+          <button class="header-button header-icon" id="download-questionnaire" type="button" title="Скачать опросник" aria-label="Скачать опросник" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/>
+              <path d="M8 3v6h8V3M7 21v-7h10v7"/>
+            </svg>
+          </button>
+          <button class="header-button header-icon" id="copy-questionnaire" type="button" title="Скопировать опросник в буфер обмена" aria-label="Скопировать опросник в буфер обмена" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 17H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/>
+              <path d="M10 8h6l5 5v6a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM16 8v5h5"/>
+            </svg>
+          </button>
         </div>
       </div>
       <div class="intake-meta">

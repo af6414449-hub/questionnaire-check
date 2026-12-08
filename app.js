@@ -27,7 +27,7 @@ const downloadButton = document.getElementById('download-questionnaire');
 const copyButton = document.getElementById('copy-questionnaire');
 const i20File = document.getElementById('i20-file');
 const i20Status = document.getElementById('i20-status');
-const i20Remove = document.getElementById('remove-i20');
+const i20Button = document.getElementById('i20-action');
 const i20Choice = document.getElementById('i20-choice');
 const i20Page = document.getElementById('i20-page');
 const draftStatus = document.getElementById('draft-status');
@@ -385,6 +385,7 @@ function fieldRow(items, rank, titleText, isDate = false) {
   if (hinted.length) {
     const note = document.createElement('div');
     note.className = 'i20-value';
+    note.setAttribute('data-no-section-highlight', '');
     const updates = hinted.filter(({ i20, value }) => i20.value && !sameI20Value(i20.value, value))
       .map((item) => [item, item.i20.value]);
     if (updates.length) note.classList.add('i20-difference');
@@ -512,7 +513,8 @@ function updateI20Status(match = {}) {
   i20Status.textContent = i20Message || (i20Record
     ? i20Record.name + (match.page ? '' : match.candidates?.length ? ' · Выберите страницу заявителя' : questionnaireEntries.length ? ' · Заявитель не найден' : '')
     : '');
-  i20Remove.hidden = !i20Record;
+  i20Button.textContent = i20Record ? 'Удалить I-20' : 'Загрузить I-20';
+  i20Button.title = i20Record ? 'Удалить форму I-20 или перетащить другой PDF' : 'Перетащите PDF сюда или нажмите';
   i20Choice.hidden = !i20Record || (match.candidates?.length ?? 0) <= 1;
   if (i20Choice.hidden) return;
   i20Page.replaceChildren(new Option('—', ''), ...match.candidates.map(({ number }) => new Option(String(number), String(number))));
@@ -580,7 +582,6 @@ function activateQuestionnaireTab(id) {
 function renderQuestionnaireTabs(blocks, timeline, sectionNotes) {
   const buttons = [];
   const panels = [];
-  const scrollLeft = tabs.scrollLeft;
   for (const [id, label, ranks] of questionnaireTabs) {
     const children = ranks.map((rank) => blocks.get(rank)).filter(Boolean);
     if (id !== 'comments' && !children.length) continue;
@@ -609,7 +610,6 @@ function renderQuestionnaireTabs(blocks, timeline, sectionNotes) {
   sections.replaceChildren(...panels);
   tabs.hidden = false;
   activateQuestionnaireTab(buttons.some((button) => button.dataset.tab === selectedTab) ? selectedTab : 'comments');
-  tabs.scrollLeft = scrollLeft;
 }
 
 function showQuestionnaire() {
@@ -770,12 +770,13 @@ function showQuestionnaire() {
     sectionBlocks.set(rank, sectionTable(rank, label, rows));
   }
   if (securityRows.length) sectionBlocks.set(securitySectionRank, sectionTable(securitySectionRank, 'Security', securityRows));
-  const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
+  const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing, { highlightSection = true } = {}) => {
     if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);
     if (missing) cell?.classList.add('is-missing-required');
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
     const line = document.createElement('div');
+    line.toggleAttribute('data-no-section-highlight', !highlightSection);
     line.textContent = message;
     cell.append(line);
   }, scheduleRender);
@@ -818,7 +819,7 @@ function showQuestionnaire() {
     for (const cell of commentFields) {
       const warnings = [...cell.children].filter(needsAttention);
       if (!warnings.length) continue;
-      hasWarning ||= warnings.some((line) => !line.classList.contains('i20-value'));
+      hasWarning ||= warnings.some((line) => !line.hasAttribute('data-no-section-highlight'));
       fields.add(sectionsWithData.has(rank) || cell.hasAttribute('data-individual-summary')
         ? summaryFieldName(rank, cell.parentElement) : 'весь блок');
     }
@@ -854,9 +855,8 @@ sourceInput.addEventListener('input', () => {
 });
 function openQuestionnaireTab(button) {
   activateQuestionnaireTab(button.dataset.tab);
-  if (sections.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom) {
-    sections.scrollIntoView({ block: 'start' });
-  }
+  const offset = sections.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom;
+  if (offset < 0) window.scrollBy(0, offset);
 }
 
 tabs.addEventListener('click', (event) => {
@@ -926,16 +926,19 @@ async function loadI20(file) {
   showQuestionnaire();
 }
 
-document.getElementById('choose-i20').addEventListener('click', () => i20File.click());
+i20Button.addEventListener('click', () => {
+  if (!i20Record) {
+    i20File.click();
+    return;
+  }
+  resetI20();
+  saveDraft();
+  showQuestionnaire();
+});
 i20File.addEventListener('change', () => {
   const file = i20File.files[0];
   i20File.value = '';
   if (file) loadI20(file);
-});
-i20Remove.addEventListener('click', () => {
-  resetI20();
-  saveDraft();
-  showQuestionnaire();
 });
 
 function hasFiles(event) {
@@ -965,7 +968,7 @@ function allowDrop(button) {
   });
 }
 
-allowDrop(document.getElementById('choose-i20'));
+allowDrop(i20Button);
 
 restoreDraft();
 showQuestionnaire();

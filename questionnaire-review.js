@@ -122,7 +122,7 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   if (occupation === 'O' && !at(12, 'tbxExplainOtherPresentOccupation')) {
     missing(12, 'tbxExplainOtherPresentOccupation', 'Уточните у клиента фактический род деятельности и профессию.');
   } else if (occupation === 'O' && !ceacEmpty(occupationSource)) {
-    add(12, 'ddlPresentOccupation', 'Сверьте категорию и пояснение по описанию деятельности клиента.');
+    add(12, 'ddlPresentOccupation', 'Сверьте категорию и пояснение по описанию деятельности клиента.', false, { highlightSection: false });
   } else if (occupation === 'N' && !at(12, 'tbxExplainOtherPresentOccupation')) {
     missing(12, 'tbxExplainOtherPresentOccupation', 'Уточните, чем заявитель занимается в период без работы.');
   }

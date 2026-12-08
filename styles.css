@@ -19,7 +19,6 @@ html { scrollbar-gutter: stable; }
 }
 body { margin: 0; }
 main { max-width: 1440px; margin: auto; padding: 28px clamp(14px, 3vw, 42px) 48px; }
-h1 { margin: 0 0 16px; font-size: clamp(24px, 4vw, 34px); line-height: 1.15; }
 .intake { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
 .intake-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .source-field { flex: 1 1 240px; max-width: 430px; min-width: 0; }
@@ -37,9 +36,11 @@ button { font: inherit; }
   cursor: pointer;
 }
 .header-button:hover { background: #e6eef1; }
-#choose-i20 { background: var(--primary-action-bg); color: var(--primary-action-text); border-color: #143c4b; }
-#choose-i20:hover { background: #0e3441; }
-#choose-i20.is-drop {
+.header-icon:not([hidden]) { display: grid; place-items: center; width: 39px; height: 39px; padding: 0; }
+.header-icon svg { width: 20px; height: 20px; }
+#i20-action { background: var(--primary-action-bg); color: var(--primary-action-text); border-color: #143c4b; }
+#i20-action:hover { background: #0e3441; }
+#i20-action.is-drop {
   background: #1a6178;
   border-color: #0e3441;
   box-shadow: 0 0 0 3px rgba(25, 114, 148, 0.28);
@@ -62,16 +63,16 @@ textarea {
   font: inherit;
 }
 #status[data-error] { color: #9c2a21; }
-#sections { margin-top: 8px; scroll-margin-top: 62px; }
+#sections { margin-top: 8px; }
 .questionnaire-tabs {
   position: sticky;
   top: 0;
   z-index: 4;
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   margin-top: 15px;
   padding: 5px;
-  overflow-x: auto;
   background: #f3f6f7;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -90,6 +91,10 @@ textarea {
   white-space: nowrap;
   font-size: 13px;
   cursor: pointer;
+}
+@media (max-width: 520px) {
+  .questionnaire-tabs { gap: 4px; }
+  .questionnaire-tabs [role="tab"] { padding-inline: 5px; font-size: 12px; }
 }
 .questionnaire-tabs [aria-selected="true"] { box-shadow: 0 0 0 2px #1a303d; }
 .questionnaire-tabs [role="tab"]:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
