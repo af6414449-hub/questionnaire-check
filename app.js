@@ -591,7 +591,9 @@ function showQuestionnaire() {
   updateI20Status(i20Match);
   const trip = ceacRuleContext(3, groups.get(3)?.fields || new Map(), state, questionnaireEntries);
   const personal = groups.get(1)?.fields;
-  const choices = ceacSectionChoices(ceacRuleContext(1, personal || new Map(), state, questionnaireEntries), personal, trip, state);
+  const choices = ceacSectionChoices(
+    ceacRuleContext(1, personal || new Map(), state, questionnaireEntries), personal, trip, state, questionnaireEntries,
+  );
   const i20Hints = i20HintValues(i20Match, state, questionnaireEntries, {
     visa: choices.visa, travelPlans: trip.get('rblSpecificTravel'),
   });
@@ -622,7 +624,7 @@ function showQuestionnaire() {
       const rule = ceacRule(rank, control);
       const visibility = match.binding.mode === 'security-explanation'
         ? (context) => context.get(match.binding.part) === 'Y' || Boolean(context.get(control))
-        : ceacVisibilityRule(rank, control, rule);
+        : ceacVisibilityRule(rank, control, rule, choices);
       if (match.binding.manual && !i20 && !layout && !visibility && !visibilityControllers.has(control)) continue;
       const applies = visibility?.(context, control);
       if (!showAll && visibility && applies !== true) continue;

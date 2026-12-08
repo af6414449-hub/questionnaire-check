@@ -55,11 +55,25 @@ function historyVisibility(controller, hasRecord) {
   };
 }
 
-export function ceacVisibilityRule(rank, control, requirement) {
+// Questionnaire blocks 9–15 and the second additional contact apply to adults.
+const under14HiddenSections = new Set([10, 11, 12, 13, 14, 15]);
+
+export function ceacVisibilityRule(rank, control, requirement, choices) {
+  if (choices?.isUnder14 && under14HiddenSections.has(rank)) return () => false;
   return additionalVisibility[rank]?.find(([pattern]) => pattern.test(control))?.[1] ?? requirement?.when;
 }
 
-export function ceacSectionChoices(personal, fields, trip, state) {
+function applicantUnder14(personal, state, entries, today) {
+  const monthValue = personal.get('ddlDOBMonth');
+  const month = Number(monthValue) || i20Months.indexOf(monthValue.toUpperCase()) + 1;
+  const birth = calendarDateKey(Number(personal.get('tbxDOBYear')), month, Number(personal.get('ddlDOBDay')));
+  const monthDay = (today.getMonth() + 1) * 100 + today.getDate();
+  const year = today.getFullYear();
+  if (birth && birth <= year * 10000 + monthDay) return birth > (year - 14) * 10000 + monthDay;
+  return /^я заполняю анкету для реб[её]нка до 14 лет$/iu.test(sourceQuestionnaireAnswer(state, '@426', entries).trim());
+}
+
+export function ceacSectionChoices(personal, fields, trip, state, entries, today = new Date()) {
   const maritalField = fields?.get('ddlAPP_MARITAL_STATUS');
   const maritalCode = personal.get('ddlAPP_MARITAL_STATUS');
   const maritalEdited = maritalField && Object.hasOwn(state, adjustmentKey(maritalField));
@@ -69,8 +83,9 @@ export function ceacSectionChoices(personal, fields, trip, state) {
   const visaType = trip.get(i20TripPrefix + 'ddlOtherPurpose');
   const visaEdited = Object.hasOwn(state, 'ds160-adjustment:' + i20TravelPath + '|' + i20TripPrefix + 'ddlOtherPurpose');
   const visa = questionnaireVisaKind(visaType) || (visaEdited ? '' : trip.visa);
-  if (!visaClass || visa.startsWith(visaClass)) return { marital, visa };
-  return { marital, visa: visaClass === 'F' ? '' : visaClass };
+  const isUnder14 = applicantUnder14(personal, state, entries, today);
+  if (!visaClass || visa.startsWith(visaClass)) return { marital, visa, isUnder14 };
+  return { marital, visa: visaClass === 'F' ? '' : visaClass, isUnder14 };
 }
 
 export const visibilityControllers = new Set(['rblPreviouslyEmployed', 'rblOtherEduc', 'rblAddSocial']);

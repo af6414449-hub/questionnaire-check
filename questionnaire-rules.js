@@ -2252,6 +2252,9 @@ const ds160ProvinceType = /\b(?:AUTONOMOUS REGION|AUTONOMOUS DISTRICT|FEDERAL DI
 const ds160EmployerForms = { ИП: 'Individual Entrepreneur', IP: 'Individual Entrepreneur', ООО: 'LLC', ОАО: 'JSC', ЗАО: 'CJSC', ПАО: 'PJSC' };
 const ds160StreetLine = /(?:street(?:address)?|addr(?:ess)?(?:_?ln|_?line)?)([12])$/i;
 const ds160ProvinceField = /(?:state|province)$/i;
+const ds160ApartmentLines = new Set([
+  'tbxAPP_ADDR_LN2', 'tbxStreetAddress2', 'tbxPayerStreetAddress2', 'tbxMAILING_ADDR_LN2',
+]);
 
 function suffixQuestionnaireAddressType(value, type, province = false) {
   const suffix = value.match(new RegExp(type.source + '$', 'u'));
@@ -2363,7 +2366,7 @@ function questionnaireTextValue(field, binding, source, state) {
   const exact = ['passport-number', 'phone', 'national-id', 'ssn', 'driver-license', 'list-phone', 'list-email', 'list-social-handle'].includes(binding?.mode)
     || /email|(?:tel|phone|telecode|postal(?:_cd)?|zip(?:code)?|ssn|passport.*(?:no|num)|PPT_(?:BOOK_)?NUM|FULL_NAME_NATIVE|_ID)(?:_\d+)?$/i.test(control);
   if (!source || !ordinaryText || exact || field.options?.length) return { value: source };
-  if (control === 'tbxAPP_ADDR_LN2' || control === 'tbxStreetAddress2') {
+  if (ds160ApartmentLines.has(control)) {
     const apartment = /^(?:Apt\.?\s+)?(\d+)$/i.exec(source.trim());
     if (apartment) return { value: 'Apt. ' + apartment[1] };
   }

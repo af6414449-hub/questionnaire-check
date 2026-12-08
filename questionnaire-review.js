@@ -201,7 +201,7 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   }
   add(10, 'tbxSpouseSurname', ceacSpouseSurnameComment(at(10, 'tbxSpouseSurname'), at(1, 'tbxAPP_SURNAME')));
 
-  const timeline = reviewPeriods(rows, at, source, i20Match, add);
+  const timeline = reviewPeriods(rows, at, source, i20Match, add, contexts.get(1)?.isUnder14);
   timeline.notes.push(...activityNotes);
   reviewContacts(rows, at, add);
   reviewAddressLines(rows, add);
@@ -251,7 +251,7 @@ function reviewAddressLines(rows, add) {
   }
 }
 
-function reviewPeriods(rows, at, source, i20Match, add) {
+function reviewPeriods(rows, at, source, i20Match, add, isUnder14 = false) {
   const timeline = { segments: [], gaps: [], notes: [] };
   const activityNote = (rank, control, message) => {
     if (rank === 12) timeline.notes.push(message);
@@ -363,7 +363,7 @@ function reviewPeriods(rows, at, source, i20Match, add) {
       if (!previous || entry.end.latest > previous.end.latest) previous = entry;
     }
   }
-  if (at(13, 'rblPreviouslyEmployed') !== 'N' || rows.get(13)?.get('rblPreviouslyEmployed')?.onlyOlderWork) {
+  if (!isUnder14 && (at(13, 'rblPreviouslyEmployed') !== 'N' || rows.get(13)?.get('rblPreviouslyEmployed')?.onlyOlderWork)) {
     // Учитываем записи из опросника сверх количества строк в карте CEAC.
     const from = ['12.7', ...previousEmploymentSource.find(([[key]]) => key === 'EmpDateFrom:date').slice(1).map((id) => '@' + id)];
     for (const [index, ref] of historySections.dtlPrevEmpl.ends.entries()) {
@@ -378,7 +378,7 @@ function reviewPeriods(rows, at, source, i20Match, add) {
       }
     }
   }
-  reviewWorkContinuity([...work, ...continuity], lastEducationEnd, todayKey, timeline, add);
+  if (!isUnder14) reviewWorkContinuity([...work, ...continuity], lastEducationEnd, todayKey, timeline, add);
   const school = /\b(?:school|college|lyceum|gymnasium|shkola|litsey|gimnaziya|kolledzh|tekhnikum|uchilishche)\b|(?:^|[^\p{L}])(?:школ|лице[йя]|гимнази|колледж|техникум|училищ)/iu;
   const higher = /\b(?:university|academy|institute|universitet|akademiya|institut)\b|(?:^|[^\p{L}])(?:университет|академи|институт)/iu;
   const birth = period(1, 'DOB');
