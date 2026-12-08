@@ -8,7 +8,8 @@ export function yesNoComments(rows, contexts, add) {
     for (const [control, item] of items) {
       if (item.match.binding.mode === 'security-answer') continue;
       if (context.yesNo(control) && ceacEmpty(item.value)) {
-        add(rank, control, 'Ответа в опроснике нет — в DS-160 нужно выбрать Yes или No.');
+        add(rank, control, 'Ответа в опроснике нет — в DS-160 нужно выбрать Yes или No.',
+          rank === 14 && control === 'rblCOUNTRIES_VISITED_IND');
       }
       const when = item.rule?.when;
       if (!when) continue;

@@ -9,8 +9,14 @@
   --section-heading-text: #1a4254;
   --section-comment-bg: #762735;
   --section-comment-text: #fff4f4;
+  --primary-action-bg: #164656;
+  --primary-action-text: white;
 }
 * { box-sizing: border-box; }
+html { scrollbar-gutter: stable; }
+@supports not (scrollbar-gutter: stable) {
+  html { overflow-y: scroll; }
+}
 body { margin: 0; }
 main { max-width: 1440px; margin: auto; padding: 28px clamp(14px, 3vw, 42px) 48px; }
 h1 { margin: 0 0 16px; font-size: clamp(24px, 4vw, 34px); line-height: 1.15; }
@@ -31,7 +37,7 @@ button { font: inherit; }
   cursor: pointer;
 }
 .header-button:hover { background: #e6eef1; }
-#choose-i20 { background: #164656; color: white; border-color: #143c4b; }
+#choose-i20 { background: var(--primary-action-bg); color: var(--primary-action-text); border-color: #143c4b; }
 #choose-i20:hover { background: #0e3441; }
 #choose-i20.is-drop {
   background: #1a6178;
@@ -85,12 +91,15 @@ textarea {
   font-size: 13px;
   cursor: pointer;
 }
-.questionnaire-tabs [aria-selected="true"] { box-shadow: inset 0 -3px currentColor; }
+.questionnaire-tabs [aria-selected="true"] { box-shadow: 0 0 0 2px #1a303d; }
 .questionnaire-tabs [role="tab"]:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .questionnaire-tabs [data-has-comments], .questionnaire-section[data-has-comments] > .section-heading {
   color: var(--section-comment-text);
   background: var(--section-comment-bg);
 }
+.questionnaire-tabs #tab-comments { background: var(--primary-action-bg); color: var(--primary-action-text); }
+.data-sources { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 20px; font-size: 11px; }
+.data-sources a { color: var(--muted); }
 .questionnaire-section { margin-bottom: 9px; background: white; border: 1px solid var(--border); border-radius: 9px; }
 .section-heading { margin: 0; padding: 8px 11px; border-radius: 8px 8px 0 0; font-size: 14px; }
 .table-scroll { overflow-x: auto; }

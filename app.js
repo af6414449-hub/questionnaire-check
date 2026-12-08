@@ -16,11 +16,12 @@ const activityTimeline = document.createElement('div');
 activityTimeline.id = 'activity-timeline';
 const securitySectionRank = 17;
 const questionnaireTabs = [
-  ['comments', 'Комментарии', []], ['pi1', 'PI1', [1]], ['pi2', 'PI2', [2]], ['travel', 'Travel', [3]],
-  ['companions', 'Companions', [4]], ['us-travel', 'US Travel', [5]], ['address', 'Address', [6]],
+  ['comments', 'Комментарии', []], ['pi1', 'PI1', [1]], ['pi2', 'PI2', [2]], ['travel', 'Travel', [3, 4]],
+  ['us-travel', 'US Travel', [5]], ['address', 'Address', [6]],
   ['passport', 'Passport', [7]], ['us-contact', 'US Contact', [8]], ['relatives', 'Relatives', [9]],
   ['spouse', 'Spouse', [10, 11]], ['work', 'Work', [12]], ['previous', 'Previous', [13]],
-  ['additional', 'Additional', [14, 15, 16]], ['security', 'Security', [securitySectionRank]],
+  ['additional', 'Additional', [14]], ['security', 'Security', [securitySectionRank]],
+  ['friends', 'Friends', [15]], ['sevis', 'SEVIS', [16]],
 ];
 const downloadButton = document.getElementById('download-questionnaire');
 const copyButton = document.getElementById('copy-questionnaire');
@@ -657,7 +658,6 @@ function showQuestionnaire() {
   const sectionBlocks = new Map();
   const securityRows = [];
   let visibleRows = 0;
-  let filledRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
     const context = { ...ceacRuleContext(rank, fields, state, questionnaireEntries, history), ...choices };
     const activeItems = new Map();
@@ -731,7 +731,6 @@ function showQuestionnaire() {
       const active = (item.parts ? [...item.parts.values()] : [item]).filter((part) => !part.inactive);
       if (!active.length) continue;
       visibleRows++;
-      if (active.some((part) => part.value)) filledRows++;
       const row = item.parts ? dateRow(item.parts, rank) : fieldRow([item], rank);
       for (const part of active) {
         const control = questionnaireControl(part.field);
@@ -780,9 +779,13 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   }, scheduleRender);
-  yesNoComments(commentRows, commentContexts, (rank, control, message) => {
+  yesNoComments(commentRows, commentContexts, (rank, control, message, missing) => {
     if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);
+    if (missing && cell) {
+      cell.classList.add('is-missing-required');
+      cell.setAttribute('data-individual-summary', '');
+    }
     if (!message || !cell || [...cell.children].some((line) => line.textContent === message)) return;
     const line = document.createElement('div');
     line.textContent = message;
@@ -814,8 +817,8 @@ function showQuestionnaire() {
     const fields = new Set();
     for (const cell of commentFields) {
       if ([...cell.children].some(needsAttention)) {
-        if (!sectionsWithData.has(rank)) return { label, fields: ['весь блок'] };
-        fields.add(summaryFieldName(rank, cell.parentElement));
+        fields.add(sectionsWithData.has(rank) || cell.hasAttribute('data-individual-summary')
+          ? summaryFieldName(rank, cell.parentElement) : 'весь блок');
       }
     }
     return { label, fields: [...fields] };
@@ -829,8 +832,7 @@ function showQuestionnaire() {
   }
   downloadButton.hidden = !visibleRows;
   copyButton.hidden = !visibleRows;
-  setStatus(visibleRows ? 'Значения найдены для ' + filledRows + ' из ' + visibleRows + ' доступных полей.'
-    : 'В этом опроснике не нашлось полей из карты DS-160.', !visibleRows);
+  setStatus(visibleRows ? '' : 'В этом опроснике не нашлось полей из карты DS-160.', !visibleRows);
   if (editKey) {
     const editor = sections.querySelector(`[data-edit-key="${CSS.escape(editKey)}"]`);
     if (editor) {
