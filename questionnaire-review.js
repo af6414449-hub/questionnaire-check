@@ -286,6 +286,18 @@ function reviewPeriods(rows, at, source, i20Match, add, isUnder14 = false) {
     if (date.timestamp != null) continue;
     activityNote(Number(key.split('|')[0]), date.control, 'Проверьте день, месяц и год. Такой календарной даты нет.');
   }
+  const applicantBirth = dates.get('1|DOB:date')?.timestamp;
+  if (applicantBirth != null) {
+    for (const [stem, parent] of [['FathersDOB', 'отца'], ['MothersDOB', 'матери']]) {
+      const birth = dates.get('9|' + stem + ':date');
+      if (birth?.timestamp == null) continue;
+      const difference = applicantBirth < shiftCalendarMonths(birth.timestamp, 15 * 12) ? 'меньше 15 лет'
+        : applicantBirth > shiftCalendarMonths(birth.timestamp, 60 * 12) ? 'больше 60 лет' : '';
+      if (difference) {
+        add(9, birth.control, 'На дату рождения заявителя возраст ' + parent + ' — ' + difference + '. Сверьте обе даты рождения.');
+      }
+    }
+  }
   const period = (rank, stem) => {
     const date = dates.get(rank + '|' + stem + ':date');
     if (!date?.year) return null;
