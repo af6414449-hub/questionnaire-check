@@ -54,7 +54,7 @@ textarea {
 #status[data-error] { color: #9c2a21; }
 #sections { margin-top: 20px; }
 details { margin-bottom: 9px; background: white; border: 1px solid var(--border); border-radius: 9px; }
-summary { padding: 9px 12px; font-weight: 650; color: #24566a; background: #e8f0f3; cursor: pointer; }
+summary { padding: 9px 12px; font-weight: 650; color: #1a4254; background: #d3e3eb; cursor: pointer; }
 details[open] summary { border-bottom: 1px solid var(--border); }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; min-width: 710px; table-layout: fixed; border-collapse: collapse; }
