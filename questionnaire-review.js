@@ -165,6 +165,13 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
     }
   }
 
+  const visaType = at(3, i20TripPrefix + 'ddlOtherPurpose');
+  if (['B1-B2', 'B2-TM'].includes(visaType)) {
+    for (const control of ['ddlARRIVAL_US_DTEDay', 'ddlDEPARTURE_US_DTEDay', 'ddlTRAVEL_DTEDay']) {
+      if (rows.get(3)?.has(control)) add(3, control, 'Важно сверить эту дату с планом поездки.');
+    }
+  }
+
   const payer = at(3, 'ddlWhoIsPaying');
   const companionsAnswer = at(4, 'rblOtherPersonsTravelingWithYou');
   if (hasTripSponsor && ['Y', 'YES', 'ДА'].includes(companionsAnswer.toUpperCase())) {
