@@ -5,6 +5,8 @@ import { reviewQuestionnaire } from './questionnaire-review.js';
 import { yesNoComments } from './questionnaire-yesno.js';
 import { exportQuestionnaireText } from './questionnaire-export.js';
 import { renderActivityTimeline } from './activity-timeline.js';
+import { addressGeocodingHints } from './address-geocoding.js';
+import { inferredPassportCountry } from './russian-regions.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
@@ -635,7 +637,10 @@ function showQuestionnaire() {
       const applies = visibility?.(context, control);
       if (!showAll && visibility && applies !== true) continue;
       const answers = questionnaireRowAnswers(match, null, state);
-      const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
+      let candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
+      if (control === 'ddlPPT_ISSUED_IN_CNTRY' && !candidate) {
+        candidate = inferredPassportCountry(answers[0], context.get('tbxPPT_ISSUED_IN_STATE'));
+      }
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
       const option = field.options[questionnaireValueOption(field, candidate, match.binding)];
       const i20Default = i20?.useAsDefault ? i20.value : undefined;
@@ -740,6 +745,21 @@ function showQuestionnaire() {
     line.textContent = message;
     cell.append(line);
   });
+  addressGeocodingHints(commentRows, (rank, control, item, value, label) => {
+    const cell = commentCells.get(rank + '|' + control);
+    if (!cell) return;
+    const line = document.createElement('div');
+    line.className = 'geocoding-hint';
+    line.setAttribute('data-informational', '');
+    if (value) line.append(commentAction('Подставить значение из Open-Meteo', () => applyCommentValues([[item, value]])));
+    const source = document.createElement('a');
+    source.href = 'https://open-meteo.com/en/docs/geocoding-api';
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    source.textContent = 'Open-meteo:';
+    line.append(source, ' ' + label);
+    cell.append(line);
+  }, scheduleRender);
   const sectionsWithData = new Set();
   for (const [rank, items] of commentRows) {
     if ([...items.values()].some(hasSectionFieldData)) sectionsWithData.add(Math.min(rank, securitySectionRank));

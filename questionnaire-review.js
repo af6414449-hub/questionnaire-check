@@ -194,6 +194,9 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
     add(6, 'ddlCountry', 'Страна проживания отличается от гражданства. Сверьте адрес и статус проживания.');
   }
   const passport = at(7, 'tbxPPT_NUM');
+  if (rows.get(7)?.has('ddlPPT_ISSUED_IN_CNTRY') && ceacEmpty(at(7, 'ddlPPT_ISSUED_IN_CNTRY'))) {
+    add(7, 'ddlPPT_ISSUED_IN_CNTRY', 'Не указана страна фактической выдачи паспорта. Уточните её.', true);
+  }
   const nationalId = at(2, 'tbxAPP_NATIONAL_ID');
   if (passport && nationalId && ceacAlnumText(nationalId) === ceacAlnumText(passport)) {
     add(2, 'tbxAPP_NATIONAL_ID', 'Совпадает с номером паспорта.');
