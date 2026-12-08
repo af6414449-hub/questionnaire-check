@@ -5,6 +5,19 @@ const displayValue = (item) => item.field.type === 'radio' ? yesNo(item.value)
   : item.field.options.find(({ value }) => value === item.value)?.label || item.value;
 const itemPart = ({ datePart, mode }) => datePart || (mode?.startsWith('date-') ? mode.slice(5) : '');
 
+export function questionnaireFilename(activeRows, today = new Date()) {
+  const date = [today.getDate(), today.getMonth() + 1, today.getFullYear()]
+    .map((part) => String(part).padStart(2, '0')).join('.');
+  const applicant = activeRows.get(1);
+  const readName = (control) => {
+    const name = String(applicant?.get(control)?.value ?? '')
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/gu, ' ').replace(/\s+/gu, ' ').trim();
+    if (name !== name.toUpperCase() && name !== name.toLowerCase()) return name;
+    return name.toLowerCase().replace(/(^|[\s'’\p{Pd}])\p{L}/gu, (start) => start.toUpperCase());
+  };
+  return [date, readName('tbxAPP_GIVEN_NAME'), readName('tbxAPP_SURNAME'), 'DS-160'].filter(Boolean).join(' ') + '.txt';
+}
+
 function questionnaireDate(day, month, year) {
   const numericMonth = /^\d+$/.test(month) ? Number(month) : i20Months.indexOf(month) + 1;
   if (!year) return null;

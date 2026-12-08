@@ -3,7 +3,7 @@ import { i20Tables } from './i20-table.js';
 import { ceacVisibilityRule, ceacSectionChoices, visibilityControllers } from './ceac-visibility.js';
 import { reviewQuestionnaire } from './questionnaire-review.js';
 import { yesNoComments } from './questionnaire-yesno.js';
-import { exportQuestionnaireText } from './questionnaire-export.js';
+import { exportQuestionnaireText, questionnaireFilename } from './questionnaire-export.js';
 import { renderActivityTimeline } from './activity-timeline.js';
 import { addressGeocodingHints } from './address-geocoding.js';
 import { inferredPassportCountry } from './russian-regions.js';
@@ -817,7 +817,7 @@ downloadButton.addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'questionnaire-ds160.txt';
+  link.download = questionnaireFilename(activeRows);
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
