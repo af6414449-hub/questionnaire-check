@@ -2363,6 +2363,10 @@ function questionnaireTextValue(field, binding, source, state) {
   const exact = ['passport-number', 'phone', 'national-id', 'ssn', 'driver-license', 'list-phone', 'list-email', 'list-social-handle'].includes(binding?.mode)
     || /email|(?:tel|phone|telecode|postal(?:_cd)?|zip(?:code)?|ssn|passport.*(?:no|num)|PPT_(?:BOOK_)?NUM|FULL_NAME_NATIVE|_ID)(?:_\d+)?$/i.test(control);
   if (!source || !ordinaryText || exact || field.options?.length) return { value: source };
+  if (control === 'tbxAPP_ADDR_LN2' || control === 'tbxStreetAddress2') {
+    const apartment = /^(?:Apt\.?\s+)?(\d+)$/i.exec(source.trim());
+    if (apartment) return { value: 'Apt. ' + apartment[1] };
+  }
   const organizationDetails = binding?.mode === 'organization-details';
   if (organizationDetails) {
     source = source.replace(questionnaireQuotedName,
