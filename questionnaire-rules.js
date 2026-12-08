@@ -38,8 +38,8 @@ const questionnaireBindings = {
   },
   4: {
     rblOtherPersonsTravelingWithYou: '3.11',
-    'dlTravelCompanions/ctl00/tbxSurname': ['3.11.1', 'companion-name', 1],
-    'dlTravelCompanions/ctl00/tbxGivenName': ['3.11.1', 'companion-name', 0],
+    'dlTravelCompanions/ctl00/tbxSurname': ['3.11.1', 'travel-companion-name', 1],
+    'dlTravelCompanions/ctl00/tbxGivenName': ['3.11.1', 'travel-companion-name', 0],
     'dlTravelCompanions/ctl00/ddlTCRelationship': ['3.11.2', 'relationship'],
   },
   5: {
@@ -314,6 +314,63 @@ function questionnaireAliasAnalysis(value, surname, givenNames) {
   return { pairs: pairs || (firstPair ? [firstPair] : []), partial: !pairs && Boolean(firstPair) };
 }
 
+const questionnaireKeyText = (value) => String(value ?? '').trim().toLowerCase()
+  .replace(/[’‘]/g, "'").replace(/ё/g, 'е').replace(/\s+/g, ' ');
+
+// Common given names and passport spellings. Ambiguous pairs still need confirmation.
+const travelCompanionGivenNames = new Set(`
+  adam adil aida aidar aigul aigerim aizada akmal albert aleksandr aleksandra aleksei aleksey alex alexander alexandra alexei alexey
+  alina aliya alisher anastasia anastasiia anastasiya andrei andrey anna anton antonina artem artiom artur ayana azamat aziz
+  bakhtiyor boris daniel daniil darya daria denis diana dmitri dmitrii dmitry eduard ekaterina elena elizaveta elmira
+  evgeni evgenia evgenii evgeniya evgeny fyodor fedor galina gennady georgi georgy grigory igor ilia ilya inna irina iryna ivan
+  karina katarina kateryna kirill konstantin ksenia kseniia kseniya larisa lev lidiia liliia liudmila lubov liubov lyubov maksim
+  marina maria mariia mariya mark matvei matvey maxim mikhail nadezhda natalia nataliia nataliya natalya nikita nikolai nikolay
+  nurbol oleg olena oleksandr oleksandra oleksii olga oksana pavel petr polina pyotr raisa roman rustam sabina semen sergei sergey
+  sofia sofiia sofiya stanislav svetlana tamara tatiana tatyana timur valeriy valery viktor viktoriia viktoriya vladimir yelena
+  yulia yuliia yury yurii yuri yuriy yusuf zahra zarina zhanar zhanna zoia zoya
+
+  абдулла аида айгуль айгерим айдар акмаль александр александра алексей алина алия алишер анастасия андрей анна антон артем артур
+  азамат азиз бахтиер борис валерий виктор виктория владимир галина георгий григорий дарья даниил денис диана дмитрий евгений евгения
+  екатерина елена елизавета жанна зарина зоя игорь илья инна ирина иван карина катерина кирилл константин ксения лариса лев лидия
+  лилия любовь людмила максим марина мария марк матвей михаил надежда наталия наталья никита николай олег олена олександр ольга
+  оксана павел петр полина раиса роман рустам сабина светлана семен сергей софия станислав тамара татьяна тимур федор эдуард эльмира юлия юрий
+  данило іван ірина катерина лідія максим марія микола олексій петро сергій юрій
+
+  alexis alice alicia amanda amy ana anais andré andrea andrew angela anne antonio beatriz ben benjamin carlos carmen cassandra
+  charles charlotte christina christopher clara daniela david diego dominic edward eleanor elisa elizabeth ella emily emma eric ethan
+  felix fernando francesca francis francois franz gabriel george giovanni giulia guy hannah hans harry helen henry ines isabel isabella
+  jack jacob james jane janet jason jean jeanne jessica joan joana john jonas jonathan jose joseph juan julia julian julie laura
+  leon leonardo leticia lia liam lisa louis louise luca lucas lucia luis manuel margaret mario marta martin mason martha
+  marie mary mateo mia michael miguel monica nancy nick nicolas noah oliver olivia oscar patrick paula pedro peter philip
+  raquel rebecca ricardo richard robert rosa ruth sam samuel sarah sean silvia simon sophia stephen susan thomas
+  tom valentina valeria vanessa victor victoria vincent william wilhelm xavier yvonne zoe
+
+  abdullah ahmad ahmed aisha ali amina amir aram armen arman arjun amit ananya arnav aruzhan asad ayse davit emine emre
+  fatima gul gulnar hanna hassan hayk hussein ibrahim jazmin jiho jiwon karim leila leyla linh mahmoud mehmet mina
+  mohammad mohammed mustafa narek noor nuray omar priya rahul rashid reza sabah sanjay selim tigran timucin vikram
+  xiaoming xiaoyu yijun yuki yuna
+`.trim().split(/\s+/u).map(travelCompanionNameKey));
+const travelCompanionSurnameEnding = /(?:chev|chuk|czuk|dze|enko|eva|ev|ian|ic|iuk|ovich|ovych|ov|ova|oglu|shvili|ska|skaya|ski|skiy|sky|son|yan|yuk|zade|чук|дзе|енко|ева|ев|ова|ов|оглу|ская|ский|швили|ян|юк)$/u;
+
+function travelCompanionNameKey(value) {
+  return questionnaireKeyText(value).normalize('NFD').replace(/([a-z])\p{M}+/gu, '$1').normalize('NFC');
+}
+
+function travelCompanionNameParts(value) {
+  const words = String(value ?? '').trim().split(/\s+/u);
+  if (words.length !== 2 || !words.every((word) => /^\p{L}[\p{L}\p{M}]*(?:[-'’]\p{L}[\p{L}\p{M}]*)*$/u.test(word))) return null;
+  const keys = words.map(travelCompanionNameKey);
+  const knownNames = keys.map((key) => key.split('-').every((part) => travelCompanionGivenNames.has(part)));
+  if (knownNames[0] !== knownNames[1]) return knownNames[0] ? words : words.reverse();
+  if (knownNames[0]) return null;
+  const surname = keys.map((key) => {
+    const ending = key.match(travelCompanionSurnameEnding)?.[0];
+    return Boolean(ending && key.length >= ending.length + 2);
+  });
+  if (surname[0] === surname[1]) return null;
+  return surname[1] ? words : words.reverse();
+}
+
 function findQuestionnaireBinding(field, section, control = questionnaireControl(field)) {
   const controls = questionnaireBindings[section];
   if (!controls) return null;
@@ -348,8 +405,6 @@ function findQuestionnaireBinding(field, section, control = questionnaireControl
   return { number, mode, part, questionFilter };
 }
 
-const questionnaireKeyText = (value) => String(value ?? '').trim().toLowerCase()
-  .replace(/[’‘]/g, "'").replace(/ё/g, 'е').replace(/\s+/g, ' ');
 const emptyQuestionnaireAnswer = (value) => /^(?:\[не заполнено\])?$/i.test(String(value ?? '').trim());
 
 const questionnaireCountries = {
@@ -625,6 +680,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   }
   if (mode === 'passport-number') return value.replace(/\s+/gu, '');
   if (mode === 'passport-type' && /^(?:загранпаспорт|заграничный паспорт|паспорт гражданина рф для выезда за границу)$/i.test(key)) return 'R';
+  if (mode === 'travel-companion-name') return travelCompanionNameParts(value)?.[part] ?? '';
   if (mode === 'companion-name') return value.match(/^([\p{L}'’-]+)\s+([\p{L}'’-]+)$/u)?.[part + 1] || '';
   if (mode === 'issuance-place') {
     const { country, city } = passportIssuancePlace(value);

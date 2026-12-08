@@ -291,6 +291,12 @@ function rowComments(items, match) {
     const note = ceacCyrillicComment(value, 'Номер паспорта');
     if (note) comments.push(note);
   }
+  if (mode === 'travel-companion-name' && match.binding.part === 1 && !items[0].manual) {
+    const answer = items[0].answers[0];
+    if (!ceacEmpty(answer) && !travelCompanionNameParts(answer)) {
+      comments.push('Не удалось уверенно разделить имя и фамилию. Сверьте с паспортом и заполните оба поля.');
+    }
+  }
   if (mode === 'list-social-platform' || mode === 'list-social-handle') {
     comments.push(...socialCommentsForRow(match, value));
   }

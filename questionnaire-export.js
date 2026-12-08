@@ -86,11 +86,11 @@ function answerForQuestion(items) {
   if (byMode('year-with-explanation') || byMode('loss-explanation')) {
     return [byMode('year-with-explanation')?.value, byMode('loss-explanation')?.value].filter(Boolean).join(', ');
   }
-  if (mode === 'companion-name' || mode === 'driver-license' || mode === 'issuance-place') {
+  if (['companion-name', 'travel-companion-name', 'driver-license', 'issuance-place'].includes(mode)) {
     const pair = [part(0), part(1)].map((item) => item && displayValue(item));
     if (mode === 'driver-license' && !pair[0]) return pair[1] ?? null;
     if (mode === 'issuance-place') return pair.filter(Boolean).join(', ');
-    return pair.every(Boolean) ? pair.join(mode === 'companion-name' ? ' ' : ', ') : null;
+    return pair.every(Boolean) ? pair.join(mode.endsWith('companion-name') ? ' ' : ', ') : null;
   }
   if (byMode('passport-number')) return byMode('passport-number').value;
   if (items.length === 1) return displayValue(items[0]);
@@ -154,10 +154,11 @@ export function exportQuestionnaireText(entries, activeRows) {
   for (const [entry, items] of groups) {
     const answer = answerForQuestion(items);
     if (answer !== null) original.set(entry, answer);
-    else if (items.some((item) => item.manual)) original.set(entry, '');
+    else if (items[0].match.binding.mode !== 'travel-companion-name' && items.some((item) => item.manual)) original.set(entry, '');
     // Эти ответы описывают несколько значений или имеют значения без прямого вопроса.
-    if (answer === null || items.some(({ match, value }) =>
-      /[\t\r\n]/.test(value) || ['occupation-explanation', 'list-social-platform'].includes(match.binding.mode))) {
+    if (answer === null || items.some(({ match, value, manual }) =>
+      /[\t\r\n]/.test(value) || ['occupation-explanation', 'list-social-platform'].includes(match.binding.mode)
+      || (manual && match.binding.mode === 'travel-companion-name'))) {
       for (const item of items) addExact(item);
     }
   }
