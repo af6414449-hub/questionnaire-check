@@ -377,10 +377,14 @@ function fieldRow(items, rank, titleText, isDate = false) {
       const label = document.createElement('span');
       label.textContent = 'Форма I-20';
       note.append(label);
-      for (const date of documentDates) {
-        note.append(document.createElement('br'));
+      for (const { label: dateLabel, value } of documentDates) {
+        note.append(document.createElement('br'), dateLabel + ': ');
+        if (!value) {
+          note.append('—');
+          continue;
+        }
         const strong = document.createElement('strong');
-        strong.textContent = date;
+        strong.textContent = value;
         note.append(strong);
       }
     } else {
@@ -620,7 +624,8 @@ function showQuestionnaire() {
       const candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
       const option = field.options[questionnaireValueOption(field, candidate, match.binding)];
-      const derived = field.options.length ? option?.value ?? '' : computed.value || '';
+      const i20Default = i20?.useAsDefault ? i20.value : undefined;
+      const derived = field.options.length ? i20Default ?? option?.value ?? '' : computed.value || '';
       const key = adjustmentKey(field, match.binding.historySource);
       const manual = Boolean(state[key]);
       const edited = state[key]?.option ?? derived;

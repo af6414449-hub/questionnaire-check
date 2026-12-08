@@ -432,7 +432,7 @@ function occupationChoice(value, field) {
     ?? (/^врач[-–][а-яё]+$/iu.test(key) ? 'MH' : 'O');
 }
 
-const incomeCurrencyLabel = '[A-Z]{3}|руб(?:\\.|лей|ля|ль)?|тенге|доллар(?:ов|а)?|евро|сом(?:ов|они)?|сум(?:ов)?|дирхам(?:ов|а)?|лари|фунт(?:ов|а)?|юан(?:ь|ей|я)|[₽$€₸£¥₹₺₩₴₪₫₱₦฿]';
+const incomeCurrencyLabel = '[A-Z]{3}|(?:руб(?:лей|ля|ль)?|[рp])\\.?|тенге|доллар(?:ов|а)?|евро|сом(?:ов|они)?|сум(?:ов)?|дирхам(?:ов|а)?|лари|фунт(?:ов|а)?|юан(?:ь|ей|я)|[₽$€₸£¥₹₺₩₴₪₫₱₦฿]';
 const incomeCurrencyPrefix = new RegExp('^(?:' + incomeCurrencyLabel + ')\\s*(?=\\d)', 'iu');
 const incomeCurrencySuffix = new RegExp('(?<=\\d)\\s*(?:' + incomeCurrencyLabel + ')$', 'iu');
 function monthlyIncomeAmount(value) {
@@ -2546,6 +2546,7 @@ function i20HintValues(match, state, entries, { travelPlans, visa } = {}) {
   const contactSchool = schoolName || i20SchoolName(match.principal?.values.get('SCHOOL NAME'));
   const contactAddress = i20SchoolAddress(readContact('SCHOOL ADDRESS'));
   const official = readContact('SCHOOL OFFICIAL TO CONTACT UPON ARRIVAL').split(/\r?\n/, 1)[0].trim().split(/\s+/);
+  add(8, 'ddlUS_POC_REL_TO_APP', 'School Official', { useAsDefault: true });
   if (official.length >= 2) {
     add(8, 'tbxUS_POC_SURNAME', official.at(-1));
     add(8, 'tbxUS_POC_GIVEN_NAME', official.slice(0, -1).join(' '));
@@ -2562,7 +2563,7 @@ function i20HintValues(match, state, entries, { travelPlans, visa } = {}) {
   const dateFields = ['EARLIEST ADMISSION DATE', 'START OF CLASSES', 'PROGRAM START/END DATE'];
   if (dateFields.some(read)) {
     hints.set('3|ddlTRAVEL_DTEDay', {
-      documentDates: dateFields.map((label) => label + ': ' + (read(label) || '—')),
+      documentDates: dateFields.map((label) => ({ label, value: read(label) })),
     });
   }
   return hints;
