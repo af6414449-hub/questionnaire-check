@@ -24,9 +24,7 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
   const scaleStart = Math.min(boundary, ...periods.map(({ start }) => start));
   const span = Math.max(86400000, today - scaleStart);
   const percent = (time) => (time - scaleStart) / span * 100;
-  const summary = document.createElement('summary');
-  summary.textContent = 'Комментарии';
-  container.append(summary, content);
+  container.append(content);
 
   if (periods.length || gaps.length) {
     const kinds = new Set(periods.map(({ kind }) => kind));
@@ -118,4 +116,5 @@ export function renderActivityTimeline(container, timeline, sectionNotes = []) {
     line.append(title, ' ' + fields.join(' · '));
     content.append(line);
   }
+  if (!content.childElementCount) content.textContent = 'Комментариев нет.';
 }

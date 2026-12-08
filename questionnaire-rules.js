@@ -2222,7 +2222,7 @@ function driverLicenseCheckboxValue(state) {
 
 const blankQuestionnaireChoices = {
   rblGroupTravel: 'N', rblOtherPersonsTravelingWithYou: 'N', rblMailingAddrSame: 'Y',
-  rblAddPhone: 'N', rblAddEmail: 'N', rblAddSocial: 'N',
+  rblAddPhone: 'N', rblAddEmail: 'N', rblAddSocial: 'N', rblSPECIALIZED_SKILLS_IND: 'N',
 };
 
 function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries, history) {

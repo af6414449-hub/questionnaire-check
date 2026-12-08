@@ -11,9 +11,17 @@ import { inferredPassportCountry } from './russian-regions.js';
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
 const sections = document.getElementById('sections');
-const activityTimeline = document.getElementById('activity-timeline');
+const tabs = document.getElementById('questionnaire-tabs');
+const activityTimeline = document.createElement('div');
+activityTimeline.id = 'activity-timeline';
 const securitySectionRank = 17;
-const showAllButton = document.getElementById('show-all');
+const questionnaireTabs = [
+  ['comments', 'Комментарии', []], ['pi1', 'PI1', [1]], ['pi2', 'PI2', [2]], ['travel', 'Travel', [3]],
+  ['companions', 'Companions', [4]], ['us-travel', 'US Travel', [5]], ['address', 'Address', [6]],
+  ['passport', 'Passport', [7]], ['us-contact', 'US Contact', [8]], ['relatives', 'Relatives', [9]],
+  ['spouse', 'Spouse', [10, 11]], ['work', 'Work', [12]], ['previous', 'Previous', [13]],
+  ['additional', 'Additional', [14, 15, 16]], ['security', 'Security', [securitySectionRank]],
+];
 const downloadButton = document.getElementById('download-questionnaire');
 const copyButton = document.getElementById('copy-questionnaire');
 const i20File = document.getElementById('i20-file');
@@ -27,9 +35,7 @@ const draftKey = 'ds160-questionnaire-draft-v1';
 let activeSource;
 let adjustments = {};
 let updateTimer;
-let showAll = false;
-let renderedQuestionnaire = false;
-const openSections = new Set();
+let selectedTab = 'comments';
 let i20Record;
 let i20Request;
 let i20Message = '';
@@ -78,10 +84,11 @@ function syncSource() {
   updateI20Status();
   sections.replaceChildren();
   renderActivityTimeline(activityTimeline);
-  showAllButton.hidden = true;
+  tabs.replaceChildren();
+  tabs.hidden = true;
   downloadButton.hidden = true;
-  openSections.clear();
-  renderedQuestionnaire = false;
+  copyButton.hidden = true;
+  selectedTab = 'comments';
   setStatus('');
   activeSource = source;
   questionnaireEntries = parseQuestionnaireSource(source, true);
@@ -517,11 +524,12 @@ function updateI20Status(match = {}) {
   };
 }
 
-function sectionTable(rank, label, rows, open) {
-  const section = document.createElement('details');
+function sectionTable(rank, label, rows) {
+  const section = document.createElement('section');
+  section.className = 'questionnaire-section';
   section.dataset.rank = rank;
-  section.open = open;
-  const heading = document.createElement('summary');
+  const heading = document.createElement('h2');
+  heading.className = 'section-heading';
   heading.textContent = label;
   const wrap = document.createElement('div');
   wrap.className = 'table-scroll';
@@ -558,27 +566,65 @@ function sectionTable(rank, label, rows, open) {
   return section;
 }
 
+function activateQuestionnaireTab(id) {
+  selectedTab = id;
+  for (const button of tabs.children) {
+    const active = button.dataset.tab === id;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
+  }
+}
+
+function renderQuestionnaireTabs(blocks, timeline, sectionNotes) {
+  const buttons = [];
+  const panels = [];
+  const scrollLeft = tabs.scrollLeft;
+  for (const [id, label, ranks] of questionnaireTabs) {
+    const children = ranks.map((rank) => blocks.get(rank)).filter(Boolean);
+    if (id !== 'comments' && !children.length) continue;
+    const hasComments = id === 'comments'
+      ? sectionNotes.some(({ fields }) => fields.length) || timeline.notes.length > 0 || timeline.gaps.some(({ message }) => message)
+      : children.some((section) => section.hasAttribute('data-has-comments'));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'tab-' + id;
+    button.dataset.tab = id;
+    button.textContent = label;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', 'panel-' + id);
+    button.toggleAttribute('data-has-comments', Boolean(hasComments));
+    buttons.push(button);
+    const panel = document.createElement('section');
+    panel.id = 'panel-' + id;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    panel.tabIndex = 0;
+    panel.hidden = true;
+    panel.append(...(id === 'comments' ? [activityTimeline] : children));
+    panels.push(panel);
+  }
+  tabs.replaceChildren(...buttons);
+  sections.replaceChildren(...panels);
+  tabs.hidden = false;
+  activateQuestionnaireTab(buttons.some((button) => button.dataset.tab === selectedTab) ? selectedTab : 'comments');
+  tabs.scrollLeft = scrollLeft;
+}
+
 function showQuestionnaire() {
   syncSource();
-  for (const section of sections.querySelectorAll('details')) {
-    const rank = Number(section.dataset.rank);
-    if (section.open) openSections.add(rank);
-    else openSections.delete(rank);
-  }
   const active = document.activeElement;
+  const focusedTab = active?.dataset.tab;
   const editKey = active?.dataset.editKey;
   const selection = editKey && active.selectionStart != null ? [active.selectionStart, active.selectionEnd] : null;
   const scroll = editKey ? [active.scrollLeft, active.scrollTop] : null;
-  sections.replaceChildren();
   if (!activeSource.trim()) {
-    showAllButton.hidden = true;
     downloadButton.hidden = true;
     updateI20Status();
     setStatus('');
     return;
   }
   if (!questionnaireEntries.length) {
-    showAllButton.hidden = true;
     downloadButton.hidden = true;
     updateI20Status();
     setStatus('Не удалось разобрать вставленный текст опросника.', true);
@@ -608,8 +654,8 @@ function showQuestionnaire() {
   const commentContexts = new Map();
   const commentRows = new Map();
   const commentCells = new Map();
+  const sectionBlocks = new Map();
   const securityRows = [];
-  let totalRows = 0;
   let visibleRows = 0;
   let filledRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
@@ -635,7 +681,7 @@ function showQuestionnaire() {
         : ceacVisibilityRule(rank, control, rule, choices);
       if (match.binding.manual && !i20 && !layout && !visibility && !visibilityControllers.has(control)) continue;
       const applies = visibility?.(context, control);
-      if (!showAll && visibility && applies !== true) continue;
+      if (visibility && applies !== true) continue;
       const answers = questionnaireRowAnswers(match, null, state);
       let candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
       if (control === 'ddlPPT_ISSUED_IN_CNTRY' && !candidate) {
@@ -652,8 +698,7 @@ function showQuestionnaire() {
       const hideComments = match.binding.mode === 'security-answer' && value === 'N'
         || match.binding.mode === 'security-explanation' && context.get(match.binding.part) === 'N';
       const slot = control.match(/\/ctl(\d+)\//)?.[1];
-      const inactive = Boolean(visibility && applies !== true)
-        || (Number(slot) > 0 && applies !== true && !value && !manual);
+      const inactive = Number(slot) > 0 && applies !== true && !value && !manual;
       const date = rule?.date && control.match(/^((?:.*\/)?)(?:ddl|tbx|txt|tb)(.+?)(?:_DTE)?(Day|Month|Year)$/);
       if (date && !match.binding.dateKey) {
         Object.assign(match.binding, { dateKey: date[1] + date[2] + ':date', datePart: date[3].toLowerCase() });
@@ -684,10 +729,9 @@ function showQuestionnaire() {
     for (const data of rowData) {
       const item = data.ssn ? ssnItem(data.ssn.sort((a, b) => a.match.binding.part - b.match.binding.part), state) : data;
       const active = (item.parts ? [...item.parts.values()] : [item]).filter((part) => !part.inactive);
-      totalRows++;
-      if (active.length) visibleRows++;
+      if (!active.length) continue;
+      visibleRows++;
       if (active.some((part) => part.value)) filledRows++;
-      if (!showAll && !active.length) continue;
       const row = item.parts ? dateRow(item.parts, rank) : fieldRow([item], rank);
       for (const part of active) {
         const control = questionnaireControl(part.field);
@@ -724,10 +768,9 @@ function showQuestionnaire() {
       continue;
     }
     if (!rows.length) continue;
-    const section = sectionTable(rank, label, rows, openSections.has(rank) || !renderedQuestionnaire && !sections.childElementCount);
-    sections.append(section);
+    sectionBlocks.set(rank, sectionTable(rank, label, rows));
   }
-  if (securityRows.length) sections.append(sectionTable(securitySectionRank, 'Security', securityRows, openSections.has(securitySectionRank)));
+  if (securityRows.length) sectionBlocks.set(securitySectionRank, sectionTable(securitySectionRank, 'Security', securityRows));
   const timeline = reviewQuestionnaire(commentRows, commentContexts, state, questionnaireEntries, i20Match, (rank, control, message, missing) => {
     if (commentRows.get(rank)?.get(control)?.hideComments) return;
     const cell = commentCells.get(rank + '|' + control);
@@ -764,11 +807,12 @@ function showQuestionnaire() {
   for (const [rank, items] of commentRows) {
     if ([...items.values()].some(hasSectionFieldData)) sectionsWithData.add(Math.min(rank, securitySectionRank));
   }
-  const sectionNotes = [...sections.querySelectorAll('details[data-rank]')].map((section) => {
-    const label = section.querySelector('summary').textContent;
-    const rank = Number(section.dataset.rank);
+  const sectionNotes = [...sectionBlocks].map(([rank, section]) => {
+    const label = section.querySelector('.section-heading').textContent;
+    const commentFields = [...section.querySelectorAll('tr:not(.is-inactive) > td.comment')];
+    section.toggleAttribute('data-has-comments', commentFields.some((cell) => cell.textContent.trim()));
     const fields = new Set();
-    for (const cell of section.querySelectorAll('tr:not(.is-inactive) > td.comment')) {
+    for (const cell of commentFields) {
       if ([...cell.children].some(needsAttention)) {
         if (!sectionsWithData.has(rank)) return { label, fields: ['весь блок'] };
         fields.add(summaryFieldName(rank, cell.parentElement));
@@ -777,19 +821,16 @@ function showQuestionnaire() {
     return { label, fields: [...fields] };
   });
   renderActivityTimeline(activityTimeline, timeline, sectionNotes);
-  renderedQuestionnaire ||= sections.childElementCount > 0;
-  showAllButton.hidden = !totalRows;
-  downloadButton.hidden = !totalRows;
-  copyButton.hidden = !totalRows;
-  showAllButton.textContent = showAll ? 'Скрыть неактуальные поля' : 'Показать все поля';
-  if (showAll && visibleRows < totalRows) {
-    const legend = document.createElement('p');
-    legend.className = 'visibility-legend';
-    legend.textContent = 'Серым отмечены поля, скрытые в DS-160 при выбранных ответах.';
-    sections.prepend(legend);
+  if (visibleRows) renderQuestionnaireTabs(sectionBlocks, timeline, sectionNotes);
+  else {
+    sections.replaceChildren();
+    tabs.replaceChildren();
+    tabs.hidden = true;
   }
-  setStatus(totalRows ? 'Значения найдены для ' + filledRows + ' из ' + visibleRows + ' доступных полей.'
-    : 'В этом опроснике не нашлось полей из карты DS-160.', !totalRows);
+  downloadButton.hidden = !visibleRows;
+  copyButton.hidden = !visibleRows;
+  setStatus(visibleRows ? 'Значения найдены для ' + filledRows + ' из ' + visibleRows + ' доступных полей.'
+    : 'В этом опроснике не нашлось полей из карты DS-160.', !visibleRows);
   if (editKey) {
     const editor = sections.querySelector(`[data-edit-key="${CSS.escape(editKey)}"]`);
     if (editor) {
@@ -797,6 +838,8 @@ function showQuestionnaire() {
       if (selection) editor.setSelectionRange?.(...selection);
       [editor.scrollLeft, editor.scrollTop] = scroll;
     }
+  } else if (focusedTab) {
+    document.getElementById('tab-' + selectedTab)?.focus({ preventScroll: true });
   }
   return commentRows;
 }
@@ -805,9 +848,27 @@ sourceInput.addEventListener('input', () => {
   syncSource();
   scheduleRender();
 });
-showAllButton.addEventListener('click', () => {
-  showAll = !showAll;
-  showQuestionnaire();
+function openQuestionnaireTab(button) {
+  activateQuestionnaireTab(button.dataset.tab);
+  if (sections.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom) {
+    sections.scrollIntoView({ block: 'start' });
+  }
+}
+
+tabs.addEventListener('click', (event) => {
+  const button = event.target.closest('[role="tab"]');
+  if (button) openQuestionnaireTab(button);
+});
+tabs.addEventListener('keydown', (event) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const buttons = [...tabs.children];
+  const index = buttons.indexOf(event.target);
+  if (index < 0) return;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+    : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+  event.preventDefault();
+  openQuestionnaireTab(buttons[next]);
+  buttons[next].focus();
 });
 downloadButton.addEventListener('click', () => {
   clearTimeout(updateTimer);

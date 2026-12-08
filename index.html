@@ -20,7 +20,6 @@
           <button class="header-button" id="choose-i20" type="button" title="Перетащите PDF сюда или нажмите">Загрузить I-20</button>
           <input id="i20-file" type="file" accept=".pdf,application/pdf" hidden>
           <button class="header-button" id="remove-i20" type="button" hidden>Удалить I-20</button>
-          <button class="header-button" id="show-all" type="button" aria-controls="sections" hidden>Показать все поля</button>
           <button class="header-button" id="download-questionnaire" type="button" hidden>Скачать опросник</button>
           <button class="header-button" id="copy-questionnaire" type="button" hidden>Скопировать опросник</button>
         </div>
@@ -34,7 +33,7 @@
         <label id="i20-choice" hidden>Страница заявителя <select id="i20-page"></select></label>
       </div>
     </section>
-    <details id="activity-timeline" aria-label="Комментарии и хронология работы и учёбы" open hidden></details>
+    <div id="questionnaire-tabs" class="questionnaire-tabs" role="tablist" aria-label="Разделы опросника" hidden></div>
     <div id="sections"></div>
   </main>
   <script defer src="questionnaire-rules.js"></script>
