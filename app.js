@@ -6,7 +6,7 @@ import { yesNoComments } from './questionnaire-yesno.js';
 import { exportQuestionnaireText, questionnaireFilename } from './questionnaire-export.js';
 import { renderActivityTimeline } from './activity-timeline.js';
 import { addressControls, addressGeocodingHints } from './address-geocoding.js';
-import { inferredPassportCountry, normalizeRussianCity, normalizeRussianRegion } from './russian-regions.js';
+import { inferredPassportCountry, normalizeRussianCity, normalizeRussianRegion, russianRegionForCity } from './russian-regions.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
@@ -314,6 +314,9 @@ function rowComments(items, match) {
   const mode = match?.binding?.mode;
   const value = items[0]?.value ?? '';
   const comments = [];
+  if (items[0].unrecognizedRussianRegion && !normalizeRussianRegion(value, 'RUS')) {
+    comments.push('В опроснике не распознан субъект РФ. Уточните область, край, республику или город федерального значения.');
+  }
   if (mode === 'security-answer') {
     return [value === 'Y' ? 'Сверьте ответ с заявителем.' : 'Уточните, какой ответ выбрать: Yes или No.'];
   }
@@ -689,11 +692,11 @@ function showQuestionnaire() {
   let visibleRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
     const context = { ...ceacRuleContext(rank, fields, state, questionnaireEntries, history), ...choices };
-    const addressCountries = new Map();
+    const addresses = new Map();
     for (const [city, region, country, fixedCountry] of addressControls(rank, fields)) {
-      const code = fixedCountry || context.get(country);
-      addressCountries.set(city, code);
-      if (region) addressCountries.set(region, code);
+      const location = { city, country: fixedCountry || context.get(country) };
+      addresses.set(city, location);
+      if (region) addresses.set(region, location);
     }
     const activeItems = new Map();
     commentRows.set(rank, activeItems);
@@ -719,6 +722,7 @@ function showQuestionnaire() {
       if (visibility && applies !== true) continue;
       const answers = questionnaireRowAnswers(match, null, state);
       let candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
+      let unrecognizedRussianRegion = false;
       if (match.binding.mode === 'phone' && /^\+8/.test(candidate)) {
         candidate = russianAddressPhone(candidate, questionnairePhoneCountry(control, context, homeAddress, workAddress));
       }
@@ -726,13 +730,22 @@ function showQuestionnaire() {
         candidate = inferredPassportCountry(answers[0], context.get('tbxPPT_ISSUED_IN_STATE'));
       }
       if (candidate && !field.options.length) {
-        const addressCountry = addressCountries.get(control);
+        const { city: cityControl, country: addressCountry } = addresses.get(control) || {};
         if (/city$/i.test(control)) {
           const place = questionnaireCityParts(candidate);
           const country = addressCountry || (place.country === 'RUSSIA' ? 'RUS' : place.country);
           candidate = normalizeRussianCity(place.city, country) || candidate;
         } else if (ds160ProvinceField.test(control) || /state\s*\/\s*province/i.test(field.title || '')) {
-          candidate = normalizeRussianRegion(candidate, addressCountry) || candidate;
+          const region = normalizeRussianRegion(candidate, addressCountry);
+          if (region) candidate = region;
+          else if (cityControl && !ceacEmpty(candidate) && !ceacNA(candidate) && !ceacNo(candidate)) {
+            const place = questionnaireCityParts(context.get(cityControl));
+            const regionFromCity = russianRegionForCity(place, addressCountry);
+            if (regionFromCity !== null) {
+              candidate = regionFromCity;
+              unrecognizedRussianRegion = !candidate;
+            }
+          }
         }
       }
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
@@ -753,7 +766,7 @@ function showQuestionnaire() {
       }
       const onlyOlderWork = control === 'rblPreviouslyEmployed' && value === 'N' && history.dtlPrevEmpl.onlyOlderWork;
       const item = { field, match, rule, value, derived, answers, key, manual, inactive, hideComments, onlyOlderWork,
-        i20, translation: computed.pendingTranslation };
+        i20, unrecognizedRussianRegion, translation: computed.pendingTranslation };
       if (match.binding.mode === 'ssn') {
         if (!ssn.length) rowData.push({ ssn });
         ssn.push(item);
