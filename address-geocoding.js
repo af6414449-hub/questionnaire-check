@@ -61,7 +61,7 @@ function* addressControls(rank, items) {
 }
 
 function cityName(value) {
-  const clean = cityWithoutCountry(value).replace(/^(?:г\.|город\s+|city of\s+)\s*/iu, '').replace(/\s+/gu, ' ');
+  const clean = questionnaireCityParts(value).city.replace(/\s+/gu, ' ');
   return clean.length >= 2 && clean.length <= 80 && /^(?=.*\p{L})[\p{L}\p{M}\p{N} .’'\p{Pd}]+$/u.test(clean)
     && !ceacEmpty(clean) && !ceacNA(clean) ? clean : '';
 }

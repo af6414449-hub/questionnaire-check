@@ -600,17 +600,11 @@ function passportIssuancePlace(value) {
   };
   const country = countryCode(text);
   if (country) return { country, city: '' };
-  const separators = [...text.matchAll(/[,;]/gu)];
-  // Some country labels contain commas, so check the longest prefix first.
-  for (const { index } of separators.reverse()) {
-    const country = countryCode(text.slice(0, index));
-    if (!country) continue;
-    const city = text.slice(index + 1).trim();
-    return { country, city: ceacEmpty(city) ? '' : city };
-  }
+  const place = questionnaireCityParts(text, countryCode);
+  if (place.country) return place;
   const parts = text.split(/[,;]/u);
-  const city = parts.length === 2 ? parts[1].trim() : parts.length === 1 ? text : '';
-  return { country: '', city: ceacEmpty(city) ? '' : city };
+  const city = parts.length === 2 ? stripSettlementType(parts[1]) : parts.length === 1 ? place.city : '';
+  return { country: '', city };
 }
 
 function normalizeQuestionnaireValue(field, answers, binding = {}) {
@@ -625,7 +619,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
     const expected = mode === 'refusal' ? 2 : 1;
     return present.length === expected && present.every((answer) => /^(?:нет|no|n)$/.test(questionnaireKeyText(answer))) ? 'N' : '';
   }
-  const value = present[0] ?? '';
+  const value = mode === 'us-city' ? questionnaireCityParts(present[0]).city : present[0] ?? '';
   const key = questionnaireKeyText(value);
   if (mode === 'organization-answer') return organizationParticipation(value);
   if (mode === 'organization-details') return organizationParticipationDetails(value);
@@ -752,7 +746,7 @@ const questionnaireModeHints = {
   'stay-count': 'Срок в виде «3 месяца» → число.',
   'stay-unit': 'Срок в виде «3 месяца» → единица времени.',
   'companion-name': 'Из двух слов берётся фамилия или имя по порядку в опроснике.',
-  'issuance-place': 'Укажите город или страну и город через запятую.',
+  'issuance-place': 'Страна и город выделяются из общего ответа. Для надёжного распознавания их можно разделить запятой.',
   refusal: 'Да хотя бы в одном ответе → Yes. Два «Нет» → подсказка No. Проверьте, отзывалось ли заявление на въезд.',
   petition: 'Да → Yes. Нет → подсказка No. Проверьте, подавал ли кто-то петицию от вашего имени.',
   'passport-type': 'В DS-160 нужен тип паспорта: обычный, служебный, дипломатический или иной. Проверьте документ.',
@@ -1458,33 +1452,63 @@ function countryInQuestionnaireText(field, value) {
   return labels.size === 1 ? [...labels][0] : '';
 }
 
+const settlementType = [
+  /пос[её]лок городского типа|рабочий пос[её]лок|насел[её]нный пункт/,
+  /pos(?:e|yo|io)lok gorodskogo tipa|rabochiy pos(?:e|yo|io)lok|naselenn(?:yy|yi|y) punkt/,
+  /город|gorod|село|selo|деревня|derevn(?:ya|ia)|пос[её]лок|pos(?:e|yo|io)lok/,
+  /станица|stanitsa|хутор|khutor|hutor|аул|aul|кишлак|kishlak|п\.?г\.?т|p\.?g\.?t|рп|rp|ст-ца/,
+  /(?:г|с|д|п|х)\.?|(?:g|s|d|p|пос|pos|ст|kh)\./,
+].map((pattern) => pattern.source).join('|');
+const settlementTypePrefix = new RegExp('^(?:' + settlementType + '|city of|village of|town of)(?=$|[\\s,.:;–—]|(?<=\\.))[\\s,.:;–—]*', 'iu');
+const settlementTypeSuffix = new RegExp('(?:^|[\\s,;]+)(?:' + settlementType + ')[\\s,.:;]*$', 'iu');
+const cityNamesSharedWithCountries = new Set([
+  'DJIBOUTI', 'GIBRALTAR', 'HONG KONG SAR', 'HOLY SEE (VATICAN CITY)', 'LUXEMBOURG', 'MACAU', 'MACAU SAR',
+  'MONACO', 'SAN MARINO', 'SINGAPORE',
+]);
+
+function stripSettlementType(value) {
+  const text = String(value ?? '').trim();
+  return ceacEmpty(text) ? '' : text.replace(settlementTypePrefix, '').replace(settlementTypeSuffix, '').trim();
+}
+
 let cityCountryNames;
-function cityWithoutCountry(value) {
-  const parts = String(value ?? '').split(/[,;]|\s+[–—]\s+/u).map((part) => part.trim()).filter(Boolean);
-  if (!parts.length) return '';
-  cityCountryNames ??= new Map(Object.entries(ceacCountryDictionary()).flatMap(([name, label]) => [
-    [questionnaireKeyText(name), label], [questionnaireKeyText(label), label],
-    [questionnaireKeyText(romanizeRussianForQuestionnaire(name)), label],
-  ]));
-  if (parts.length === 1) {
-    const city = parts[0];
-    if (cityCountryNames.has(questionnaireKeyText(city))) return city;
-    for (const { index } of city.matchAll(/\s+/gu)) {
-      const last = questionnaireKeyText(city.slice(index));
-      if (last.length >= 3 && cityCountryNames.has(last)) return city.slice(0, index);
+function questionnaireCityParts(value, countryOption) {
+  const text = stripSettlementType(value);
+  if (!text) return { country: '', city: '' };
+  cityCountryNames ??= new Map([
+    ...Object.entries(ceacCountryDictionary()).flatMap(([name, label]) => [
+      [countryMentionKey(name), label], [countryMentionKey(label), label],
+      [countryMentionKey(romanizeRussianForQuestionnaire(name)), label],
+    ]),
+    ['rossia', 'RUSSIA'], ['russian federation', 'RUSSIA'],
+    ['usa', 'UNITED STATES'], ['u s a', 'UNITED STATES'],
+    ['uk', 'UNITED KINGDOM'], ['uae', 'UNITED ARAB EMIRATES'],
+  ]);
+  const findCountry = (part, allowPrefix = false) => {
+    const key = countryMentionKey(part);
+    let label = cityCountryNames.get(key);
+    if (!label && allowPrefix && key.length >= 5) {
+      const matches = new Set([...cityCountryNames].filter(([name]) => name.startsWith(key)).map(([, name]) => name));
+      if (matches.size === 1) [label] = matches;
     }
-    return city;
-  }
-  const isCountry = (part) => {
-    const key = questionnaireKeyText(part);
-    if (cityCountryNames.has(key)) return true;
-    if (key.length < 5) return false;
-    const matches = new Set([...cityCountryNames].filter(([name]) => name.startsWith(key)).map(([, label]) => label));
-    return matches.size === 1;
+    return countryOption ? countryOption(part) || (label ? countryOption(label) : '') : label || '';
   };
-  while (parts.length > 1 && isCountry(parts.at(-1))) parts.pop();
-  while (parts.length > 1 && isCountry(parts[0])) parts.shift();
-  return parts.join(', ');
+  const country = findCountry(text);
+  if (country) return { country, city: cityNamesSharedWithCountries.has(country) ? text : '' };
+
+  const breaks = [...text.matchAll(/\s*[,;]+\s*|\s+[–—]\s+|\s+/gu)];
+  // Match the longest country name at either end, including labels containing commas.
+  for (const { 0: separator, index } of [...breaks].reverse()) {
+    const rest = text.slice(index + separator.length);
+    if (/^city(?=$|[\s,;])(?!\s+of\b)/iu.test(rest)) continue; // Mexico City, Panama City Beach
+    const country = findCountry(text.slice(0, index), /[,;–—]/u.test(separator));
+    if (country) return { country, city: stripSettlementType(rest) };
+  }
+  for (const { 0: separator, index } of breaks) {
+    const country = findCountry(text.slice(index + separator.length), /[,;–—]/u.test(separator));
+    if (country) return { country, city: stripSettlementType(text.slice(0, index)) };
+  }
+  return { country: '', city: text };
 }
 
 const ceacListTokens = (value) => String(value || '').split(/[;,\s]+/u).filter(Boolean);
@@ -2491,9 +2515,6 @@ function englishTextForQuestionnaire(value, control, streetLine) {
   const geography = streetLine || /city|province|region|state|addr/i.test(control);
   let translated = streetLine ? englishAddressForQuestionnaire(value) : value;
   if (geography) {
-    if (/city/i.test(control)) {
-      translated = translated.replace(/^\s*(?:пос[её]лок городского типа|рабочий пос[её]лок|насел[её]нный пункт|село|деревня|пос[её]лок|станица|хутор|аул|пгт\.?|(?:с|д|пос)\.)[\s,]+(?=\p{L})/iu, '');
-    }
     translated = translated
       .replace(ds160CityPattern, (city) => ds160CityNames.get(city.toLowerCase()))
       .replace(/(?<!\p{L})(?:микрорайон(?:а|е)?|мкр(?:-н)?\.?|микр-н\.?|mikroray(?:o|io)n|mikroraion)(?!\p{L})/giu, 'Microdistrict')
@@ -2549,7 +2570,7 @@ function questionnaireTextValue(field, binding, source, state) {
   const exact = ['passport-number', 'phone', 'national-id', 'ssn', 'driver-license', 'list-phone', 'list-email', 'list-social-handle'].includes(binding?.mode)
     || /email|(?:tel|phone|telecode|postal(?:_cd)?|zip(?:code)?|ssn|passport.*(?:no|num)|PPT_(?:BOOK_)?NUM|FULL_NAME_NATIVE|_ID)(?:_\d+)?$/i.test(control);
   if (!source || !ordinaryText || exact || field.options?.length) return { value: source };
-  if (/city$/i.test(control)) source = cityWithoutCountry(source);
+  if (/city$/i.test(control)) source = questionnaireCityParts(source).city;
   if (ds160ApartmentLines.has(control)) {
     const apartment = /^(?:Apt\.?\s+)?(\d+)$/i.exec(source.trim());
     if (apartment) return { value: 'Apt. ' + apartment[1] };
