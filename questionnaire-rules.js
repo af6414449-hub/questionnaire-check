@@ -2219,6 +2219,20 @@ function calendarDateKey(year, month, day) {
   return year * 10000 + month * 100 + day;
 }
 
+const emptyEmploymentAnswers = new Set([
+  'no', 'n', 'net', 'none', 'nil', 'нет', 'нету', 'нет данных', 'не заполнено', 'не указано',
+  'не было', 'не работаю', 'без опыта работы', 'нет опыта работы', 'нет предыдущих мест работы',
+  'no employment', 'no previous employment', 'no work experience',
+]);
+
+function hasEmploymentDetail(answer) {
+  if (ceacEmpty(answer)) return false;
+  const text = questionnaireKeyText(answer).replace(/\(а\)/gu, 'а')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').replace(/\s*\/\s*/gu, '/');
+  return Boolean(text) && text !== 'н/д' && !ceacNA(text) && !emptyEmploymentAnswers.has(text)
+    && !/^(?:(?:ранее|никогда) )?не работал[аи]?(?: ранее)?$/u.test(text);
+}
+
 function previousHistoryOrder(state, deviceDate = new Date(), { includeUnconfirmed = false, liveFields } = {}) {
   const path = '/genniv/general/complete/complete_workeducation2.aspx';
   const year = deviceDate.getFullYear() - 5;
@@ -2242,15 +2256,19 @@ function previousHistoryOrder(state, deviceDate = new Date(), { includeUnconfirm
 
   return Object.fromEntries(Object.entries(historySections).map(([prefix, config]) => {
     const entries = [];
+    const hasDetail = config.employment ? hasEmploymentDetail : (answer) => !emptyQuestionnaireAnswer(answer);
     config.ends.forEach((source, index) => {
       const base = historySlotPrefix(prefix, index);
       const dataPresent = controls.some(([control, binding]) => {
         if (!control.startsWith(base)) return false;
         const refs = Array.isArray(binding) ? binding[0] : binding;
-        return [refs].flat().some((reference) => !emptyQuestionnaireAnswer(sourceAnswer(reference)));
+        return [refs].flat().some((reference) => hasDetail(sourceAnswer(reference)));
       });
-      const edited = Object.keys(state).some((key) => key.startsWith(`ds160-adjustment:${path}|${base}`)
-        && (validAdjustment(key.slice(key.indexOf('|') + 1))?.answers || []).some((answer) => !emptyQuestionnaireAnswer(answer)));
+      const edited = Object.keys(state).some((key) => {
+        if (!key.startsWith(`ds160-adjustment:${path}|${base}`)) return false;
+        const adjustment = validAdjustment(key.slice(key.indexOf('|') + 1));
+        return (config.employment && hasDetail(adjustment?.option)) || adjustment?.answers?.some(hasDetail);
+      });
       if (!dataPresent && !edited) return;
 
       const rawEnd = sourceAnswer(source);
@@ -2346,7 +2364,7 @@ function resolveQuestionnaireCandidate(field, match, answers, state = {}, entrie
     return ownChoice({ да: 'Y', yes: 'Y', y: 'Y', нет: 'N', no: 'N', n: 'N' }, choice) ?? '';
   }
   if (answers.every(ceacEmpty)) {
-    if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.hasEntries) return 'Y';
+    if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl) return history.dtlPrevEmpl.hasEntries ? 'Y' : 'N';
     if (control === 'rblOtherEduc' && history?.dtlPrevEduc?.hasEntries) return 'Y';
     const fallback = ownChoice(blankQuestionnaireChoices, control);
     if (fallback) return fallback;
