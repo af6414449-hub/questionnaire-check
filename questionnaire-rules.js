@@ -435,6 +435,7 @@ const questionnaireChoices = {
     'другая компания или организация': 'C',
   },
   'mailing-address': {
+    да: 'Y', нет: 'N',
     'совпадает с фактическим адресом проживания': 'Y', 'указать другой адрес для получения корреспонденции': 'N',
   },
   'spouse-address': {
@@ -759,8 +760,19 @@ const questionnaireModeHints = {
   'passport-type': 'В DS-160 нужен тип паспорта: обычный, служебный, дипломатический или иной. Проверьте документ.',
   'street-address': 'Номер дома перед улицей. Корпус добавляется через дефис.',
   'monthly-income': 'Для числовой суммы пробелы между цифрами удаляются.',
-  phone: 'Телефон → цифры с сохранением начального +.',
+  'mailing-address': '«Да» и совпадение адресов дают Yes. «Нет» и отдельный адрес дают No и открывают поля почтового адреса. Пустой ответ даёт Yes.',
+  phone: 'Из номера убираются пробелы, скобки и дефисы, начальный + сохраняется. Если адрес относится к России, +8 перед десятью цифрами заменяется на +7.',
   'passport-number': 'Номер паспорта → без пробелов.',
+  'travel-plans': 'Явный ответ переносится в DS-160. При пустом ответе для туристической визы B1/B2 используется Yes, для других указанных категорий — No.',
+  'travel-companion-name': 'Имя и фамилия разбираются по словарю имён и типичным окончаниям фамилий. Если порядок неоднозначен, сверьте написание с паспортом.',
+  'list-country': 'Список разбивается на отдельные страны. Названия сопоставляются с вариантами DS-160. Сверьте количество в комментарии.',
+  'list-language': 'Список разбивается на отдельные языки. Для каждого используется английское название. Сверьте количество в комментарии.',
+  'list-phone': 'Каждый номер переносится отдельно. Пробелы, скобки и дефисы удаляются, начальный + сохраняется.',
+  'list-email': 'Каждый распознанный адрес переносится в отдельную строку.',
+  'list-social-handle': 'В строку переносится ссылка на профиль. У ссылок Instagram удаляются параметры после знака вопроса.',
+  occupation: 'Краткий ответ сопоставляется с категорией DS-160. Если категория по описанию не определяется, выбирается Other и заполняется пояснение.',
+  'occupation-explanation': 'При Other здесь используется описание текущей деятельности из опросника. Для поля на английском применяется перевод.',
+  'security-answer': 'Явный «Да» или «Нет» переносится в список DS-160. Пустой ответ без пояснения даёт No. Уточнения отображаются справа.',
   'date-day': 'День из даты → вариант из списка DS-160.',
   'date-month': 'Номер месяца → вариант из списка DS-160.',
   'date-year': 'Год из даты → четыре цифры.',
@@ -1396,6 +1408,35 @@ function ceacCountryDictionary() {
   }
   countryDictionary = names;
   return countryDictionary;
+}
+
+let cityCountryNames;
+function cityWithoutCountry(value) {
+  const parts = String(value ?? '').split(/[,;]|\s+[–—]\s+/u).map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return '';
+  cityCountryNames ??= new Map(Object.entries(ceacCountryDictionary()).flatMap(([name, label]) => [
+    [questionnaireKeyText(name), label], [questionnaireKeyText(label), label],
+    [questionnaireKeyText(romanizeRussianForQuestionnaire(name)), label],
+  ]));
+  if (parts.length === 1) {
+    const city = parts[0];
+    if (cityCountryNames.has(questionnaireKeyText(city))) return city;
+    for (const { index } of city.matchAll(/\s+/gu)) {
+      const last = questionnaireKeyText(city.slice(index));
+      if (last.length >= 3 && cityCountryNames.has(last)) return city.slice(0, index);
+    }
+    return city;
+  }
+  const isCountry = (part) => {
+    const key = questionnaireKeyText(part);
+    if (cityCountryNames.has(key)) return true;
+    if (key.length < 5) return false;
+    const matches = new Set([...cityCountryNames].filter(([name]) => name.startsWith(key)).map(([, label]) => label));
+    return matches.size === 1;
+  };
+  while (parts.length > 1 && isCountry(parts.at(-1))) parts.pop();
+  while (parts.length > 1 && isCountry(parts[0])) parts.shift();
+  return parts.join(', ');
 }
 
 const ceacListTokens = (value) => String(value || '').split(/[;,\s]+/u).filter(Boolean);
@@ -2225,6 +2266,26 @@ const blankQuestionnaireChoices = {
   rblAddPhone: 'N', rblAddEmail: 'N', rblAddSocial: 'N', rblSPECIALIZED_SKILLS_IND: 'N',
 };
 
+function russianAddressPhone(value, country) {
+  return country === 'RUS' && /^\+8[3489]\d{9}$/.test(value) ? '+7' + value.slice(2) : value;
+}
+
+function questionnairePhoneCountry(control, context, home, work) {
+  if (control === 'tbxPayerPhone') {
+    if (context.get('ddlWhoIsPaying') !== 'O' || context.get('rblPayerAddrSameAsInd') !== 'Y') {
+      return context.get('ddlPayerCountry');
+    }
+    const homeCountry = home.get('ddlCountry');
+    return home.get('rblMailingAddrSame') === 'Y' || homeCountry === home.get('ddlMailCountry') ? homeCountry : '';
+  }
+  if (control === 'tbxWORK_EDUC_TEL') return context.get('ddlEmpSchCountry');
+  if (control === 'tbxAPP_BUS_TEL') return work.get('ddlEmpSchCountry') || home.get('ddlCountry');
+  if (/^tbxAPP_(?:HOME|MOBILE)_TEL$/.test(control)) return home.get('ddlCountry');
+  if (control.endsWith('/tbEmployerPhone')) return context.get(control.replace(/[^/]+$/, 'DropDownList2'));
+  if (control.endsWith('/tbxADD_POC_TEL')) return context.get(control.replace(/[^/]+$/, 'ddlADD_POC_ADDR_CTRY'));
+  return '';
+}
+
 function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries, history) {
   const control = questionnaireControl(field);
   if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.onlyOlderWork) return 'N';
@@ -2422,6 +2483,7 @@ function questionnaireTextValue(field, binding, source, state) {
   const exact = ['passport-number', 'phone', 'national-id', 'ssn', 'driver-license', 'list-phone', 'list-email', 'list-social-handle'].includes(binding?.mode)
     || /email|(?:tel|phone|telecode|postal(?:_cd)?|zip(?:code)?|ssn|passport.*(?:no|num)|PPT_(?:BOOK_)?NUM|FULL_NAME_NATIVE|_ID)(?:_\d+)?$/i.test(control);
   if (!source || !ordinaryText || exact || field.options?.length) return { value: source };
+  if (/city$/i.test(control)) source = cityWithoutCountry(source);
   if (ds160ApartmentLines.has(control)) {
     const apartment = /^(?:Apt\.?\s+)?(\d+)$/i.exec(source.trim());
     if (apartment) return { value: 'Apt. ' + apartment[1] };

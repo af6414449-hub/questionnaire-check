@@ -61,7 +61,7 @@ function* addressControls(rank, items) {
 }
 
 function cityName(value) {
-  const clean = String(value ?? '').trim().replace(/^(?:г\.|город\s+|city of\s+)\s*/iu, '').replace(/\s+/gu, ' ');
+  const clean = cityWithoutCountry(value).replace(/^(?:г\.|город\s+|city of\s+)\s*/iu, '').replace(/\s+/gu, ' ');
   return clean.length >= 2 && clean.length <= 80 && /^(?=.*\p{L})[\p{L}\p{M}\p{N} .’'\p{Pd}]+$/u.test(clean)
     && !ceacEmpty(clean) && !ceacNA(clean) ? clean : '';
 }
@@ -88,10 +88,14 @@ function bestLocation(results, names, region) {
     matches = matches.filter((result) => regionKey(result.admin1) === filter
       || (result.country_code === 'US' && licenseState(region) && licenseState(region) === licenseState(result.admin1)));
   }
-  const unique = (key, normalize) => matches.length && matches.every((result) => result[key]
-    && normalize(result[key]) === normalize(matches[0][key])) ? matches[0][key] : '';
-  const code = unique('country_code', locationKey);
-  return code ? { code, country: matches[0].country, region: unique('admin1', regionKey) } : null;
+  const unique = (places, key, normalize) => places.length && places.every((place) => place[key]
+    && normalize(place[key]) === normalize(places[0][key])) ? places[0][key] : '';
+  const code = unique(matches, 'country_code', locationKey);
+  if (!code) return null;
+  const centers = matches.filter(({ feature_code }) => /^(?:PPLC|PPLA[2-5]?)$/.test(feature_code));
+  const admin1 = unique(matches, 'admin1', regionKey) || unique(centers, 'admin1', regionKey);
+  const regionName = code === 'RU' && /^(?:Moscow|Moskovskaya) Oblast$/i.test(admin1) ? 'Moscow Region' : admin1;
+  return { code, country: matches[0].country, region: regionName };
 }
 
 async function fetchLocations(city, knownCountry, language = 'en') {

@@ -209,6 +209,13 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   if (passport && nationalId && ceacAlnumText(nationalId) === ceacAlnumText(passport)) {
     add(2, 'tbxAPP_NATIONAL_ID', 'Совпадает с номером паспорта.');
     add(7, 'tbxPPT_NUM', 'Совпадает с National Identification Number.');
+  } else if (nationality === 'RUS' || [...(rows.get(2) ?? [])].some(([control, item]) =>
+    control.endsWith('/ddlOTHER_NATL') && item.value === 'RUS')) {
+    const passportNote = /^\d{4}$/.test(nationalId) ? 'Возможно, указана только серия паспорта.'
+      : /^\d{6}$/.test(nationalId) ? 'Возможно, указан только номер паспорта без серии.'
+      : passport && /^\d{9}$/.test(nationalId) ? 'Возможно, номер неполный. Проверьте, не пропущен ли 0 в начале.'
+      : '';
+    if (passportNote) add(2, 'tbxAPP_NATIONAL_ID', passportNote);
   }
   add(10, 'tbxSpouseSurname', ceacSpouseSurnameComment(at(10, 'tbxSpouseSurname'), at(1, 'tbxAPP_SURNAME')));
 

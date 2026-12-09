@@ -231,7 +231,7 @@ function commentAction(label, action) {
 
 function ceacEditor(item, part, title) {
   const { field, value, key, mask } = item;
-  return editor({
+  const input = editor({
     key: key + '|ceac', label: title + (part ? ' · ' + part : ''), value, options: field.options,
     multiline: field.type === 'textarea', maxLength: field.maxLength, mask,
     change: (next) => {
@@ -239,6 +239,33 @@ function ceacEditor(item, part, title) {
       scheduleRender();
     },
   });
+  input.title = questionnaireValueHint(item, part);
+  return input;
+}
+
+function questionnaireValueHint({ field, match, rule, i20 }, part) {
+  const control = questionnaireControl(field);
+  const mode = match.binding.mode;
+  const city = /city$/i.test(control) && !field.options.length;
+  const hint = city
+    ? 'Название города приводится к английскому написанию. Если рядом указана распознаваемая страна, в это поле переносится только город.'
+    : questionnaireModeHints[mode]
+      || (part ? 'Эта часть берётся из даты в опроснике. Проверьте неполную или неоднозначную дату.'
+        : match.binding.manual ? 'Это значение можно указать вручную по данным заявителя.'
+        : field.options.length ? 'Ответ сопоставляется с доступными вариантами DS-160. Неоднозначные ответы нужно сверить.'
+        : 'Значение берётся из опросника. Для полей на английском применяется перевод или транслитерация по типу поля.');
+  const format = [];
+  if (field.type === 'radio' && Object.hasOwn(blankQuestionnaireChoices, control) && mode !== 'mailing-address') {
+    format.push('При пустом ответе используется ' + (blankQuestionnaireChoices[control] === 'Y' ? 'Yes.' : 'No.'));
+  }
+  if (i20?.value) {
+    format.push(i20.useAsDefault || i20.preferred
+      ? 'Форма I-20 может использоваться как источник значения.'
+      : 'Значение из формы I-20 доступно для сверки в правом столбце.');
+  }
+  if (field.maxLength > 0) format.push('Ограничение поля DS-160 — ' + field.maxLength + ' симв.');
+  if (rule?.required && !rule.exception) format.push('Поле обязательно, когда открыта соответствующая ветка.');
+  return [hint, ...format].join('\n');
 }
 
 const i20Title = 'Форма I-20 — документ SEVIS о визовой поддержке (Certificate of Eligibility for Nonimmigrant (F/M) Student Status). Здесь указано, что в ней написано.';
@@ -653,6 +680,8 @@ function showQuestionnaire() {
     visa: choices.visa, travelPlans: trip.get('rblSpecificTravel'),
   });
   const commentContexts = new Map();
+  const homeAddress = ceacRuleContext(6, groups.get(6)?.fields || new Map(), state, questionnaireEntries, history);
+  const workAddress = ceacRuleContext(12, groups.get(12)?.fields || new Map(), state, questionnaireEntries, history);
   const commentRows = new Map();
   const commentCells = new Map();
   const sectionBlocks = new Map();
@@ -684,6 +713,9 @@ function showQuestionnaire() {
       if (visibility && applies !== true) continue;
       const answers = questionnaireRowAnswers(match, null, state);
       let candidate = resolveQuestionnaireCandidate(field, match, answers, state, questionnaireEntries, history);
+      if (match.binding.mode === 'phone' && /^\+8/.test(candidate)) {
+        candidate = russianAddressPhone(candidate, questionnairePhoneCountry(control, context, homeAddress, workAddress));
+      }
       if (control === 'ddlPPT_ISSUED_IN_CNTRY' && !candidate) {
         candidate = inferredPassportCountry(answers[0], context.get('tbxPPT_ISSUED_IN_STATE'));
       }
@@ -819,6 +851,7 @@ function showQuestionnaire() {
     for (const cell of commentFields) {
       const warnings = [...cell.children].filter(needsAttention);
       if (!warnings.length) continue;
+      cell.classList.add('is-in-review-summary');
       hasWarning ||= warnings.some((line) => !line.hasAttribute('data-no-section-highlight'));
       fields.add(sectionsWithData.has(rank) || cell.hasAttribute('data-individual-summary')
         ? summaryFieldName(rank, cell.parentElement) : 'весь блок');
