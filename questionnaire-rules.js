@@ -10,8 +10,8 @@ const questionnaireBindings = {
     ddlAPP_POB_CNTRY: ['1.12', 'country'],
   },
   2: {
-    ddlAPP_NATL: ['2.1', 'country'], rblAPP_OTH_NATL_IND: '2.1.1',
-    'dtlOTHER_NATL/ctl00/ddlOTHER_NATL': ['@66', 'country'],
+    ddlAPP_NATL: ['2.1', 'nationality-country'], rblAPP_OTH_NATL_IND: '2.1.1',
+    'dtlOTHER_NATL/ctl00/ddlOTHER_NATL': ['@66', 'nationality-country'],
     'dtlOTHER_NATL/ctl00/rblOTHER_PPT_IND': ['@67', 'passport-present'],
     'dtlOTHER_NATL/ctl00/tbxOTHER_PPT_NUM': ['@67', 'passport-number'],
     rblPermResOtherCntryInd: '2.4',
@@ -687,10 +687,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
     const { country, city } = passportIssuancePlace(value);
     return part === 0 ? country : city;
   }
-  if (mode === 'residence-country') {
-    const country = value.split(/[,;]|\s+[—–-]\s+|\s+(?=резидент|постоянн|пмж|внж)/i)[0];
-    return countryCandidate(country);
-  }
+  if (mode === 'residence-country' || mode === 'nationality-country') return countryInQuestionnaireText(field, value);
   if (mode === 'country') return countryCandidate(value);
   if (mode === 'date-day') return /^(?:0?[1-9]|[12]\d|3[01])$/.test(value) ? value.padStart(2, '0') : '';
   if (mode === 'date-month') {
@@ -737,7 +734,8 @@ const questionnaireModeHints = {
   'national-id': 'В подсказке остаются латинские буквы и цифры. Сверьте номер с документом.',
   telecode: 'Пусто или [не заполнено] → No, указанный телекод → Yes.',
   country: 'Название страны → соответствующий вариант DS-160.',
-  'residence-country': 'Название страны перед пояснением → вариант DS-160.',
+  'residence-country': 'Страна распознаётся даже внутри пояснения, например «Живу в России». Если названы разные страны, проверьте, какую выбрать.',
+  'nationality-country': 'Страна распознаётся внутри ответа, например «Гражданство России». Однозначное сокращение тоже сопоставляется со списком DS-160.',
   ssn: 'SSN из 9 цифр → отдельные части 3–2–4.',
   'passport-present': 'Указан номер другого паспорта → Yes. При пустом ответе требуется проверка.',
   'same-visa-country': '«Нет» → No. При «Да» необходимо подтвердить, что это также основное место проживания.',
@@ -1408,6 +1406,56 @@ function ceacCountryDictionary() {
   }
   countryDictionary = names;
   return countryDictionary;
+}
+
+const countryMentionKey = (value) => questionnaireKeyText(value).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const countryInflectionEndings = [
+  [/ия$/u, ['ии', 'ию']], [/ея$/u, ['ее', 'еи', 'ею']], [/ая$/u, ['ой', 'ую']],
+  [/(?<=[гкхжчшщ])а$/u, ['е', 'и', 'у']], [/а$/u, ['е', 'ы', 'у']],
+  [/ь$/u, ['и', 'е', 'я']], [/й$/u, ['е', 'я']], [/[ыи]$/u, ['ах', 'ов']],
+  [/(?<=[бвгджзклмнпрстфхцчшщ])$/u, ['е', 'а']],
+];
+let countryMentions;
+
+function countryInQuestionnaireText(field, value) {
+  const exact = countryCandidate(value);
+  if (!exact || questionnaireValueOption(field, exact) >= 0) return exact;
+  if (!countryMentions) {
+    const aliases = new Map([
+      ['соединенных штатах', 'UNITED STATES'], ['соединенных штатов', 'UNITED STATES'],
+      ['объединенных арабских эмиратах', 'UNITED ARAB EMIRATES'],
+      ['объединенных арабских эмиратов', 'UNITED ARAB EMIRATES'],
+      ['russian federation', 'RUSSIA'],
+    ]);
+    for (const [name, label] of Object.entries(ceacCountryDictionary())) {
+      const key = countryMentionKey(name);
+      aliases.set(key, label);
+      aliases.set(countryMentionKey(label), label);
+      if (key.length < 4 || !/^[а-я ]+$/u.test(key)) continue;
+      const ending = countryInflectionEndings.find(([pattern]) => pattern.test(key));
+      if (!ending) continue;
+      const [pattern, suffixes] = ending;
+      const stem = key.replace(pattern, '').replace(/ая(?= )/gu, 'ой');
+      for (const suffix of suffixes) {
+        if (!aliases.has(stem + suffix)) aliases.set(stem + suffix, label);
+      }
+    }
+    const alternatives = [...aliases.keys()].sort((a, b) => b.length - a.length);
+    countryMentions = { aliases, pattern: new RegExp('(?<!\\S)(?:' + alternatives.join('|') + ')(?!\\S)', 'gu') };
+  }
+  const { aliases, pattern } = countryMentions;
+  const text = countryMentionKey(value);
+  const labels = new Set([...text.matchAll(pattern)].map(([name]) => aliases.get(name)));
+  if (!labels.size) {
+    const fragments = [text, ...[...text.matchAll(/(?:^| )(?:в|на|из|гражданство) ([\p{L}]{5,})(?= |$)/gu)].map(([, name]) => name)];
+    for (const fragment of fragments) {
+      if (fragment.length < 5) continue;
+      for (const [name, label] of aliases) {
+        if (name.startsWith(fragment)) labels.add(label);
+      }
+    }
+  }
+  return labels.size === 1 ? [...labels][0] : '';
 }
 
 let cityCountryNames;
