@@ -1,3 +1,5 @@
+import { normalizeRussianRegion } from './russian-regions.js';
+
 // Open-Meteo's search uses GeoNames. Only city names and optional country codes are sent.
 const geocodingEndpoint = 'https://geocoding-api.open-meteo.com/v1/search';
 const cache = new Map();
@@ -49,7 +51,7 @@ const repeatedAddresses = {
   15: [['dtlStudentAddPOC', 'tbxADD_POC_ADDR_CITY', 'tbxADD_POC_ADDR_STATE', 'ddlADD_POC_ADDR_CTRY']],
 };
 
-function* addressControls(rank, items) {
+export function* addressControls(rank, items) {
   yield* addresses[rank] || [];
   for (const [family, city, region, country] of repeatedAddresses[rank] || []) {
     for (const control of items.keys()) {
@@ -167,7 +169,8 @@ export function addressGeocodingHints(rows, add, refresh) {
           || (result.code === 'US' && field.options.find(({ value }) => value === licenseState(result.region)));
         const english = englishTextForQuestionnaire(result.region, regionControl);
         const value = field.options.length ? option?.value : normalizeCeacText(
-          result.code === 'RU' ? shortRegionName(english) : english, undefined, true,
+          result.code === 'RU' ? normalizeRussianRegion(english, 'RUS') || shortRegionName(english) : english,
+          undefined, true,
         );
         const label = option?.label || value || result.region;
         add(rank, regionControl, region, value && !ceacValueProblem(field, regionControl, value) ? value : '', label);

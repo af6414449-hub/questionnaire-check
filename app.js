@@ -5,8 +5,8 @@ import { reviewQuestionnaire } from './questionnaire-review.js';
 import { yesNoComments } from './questionnaire-yesno.js';
 import { exportQuestionnaireText, questionnaireFilename } from './questionnaire-export.js';
 import { renderActivityTimeline } from './activity-timeline.js';
-import { addressGeocodingHints } from './address-geocoding.js';
-import { inferredPassportCountry } from './russian-regions.js';
+import { addressControls, addressGeocodingHints } from './address-geocoding.js';
+import { inferredPassportCountry, normalizeRussianCity, normalizeRussianRegion } from './russian-regions.js';
 
 const sourceInput = document.getElementById('source');
 const status = document.getElementById('status');
@@ -689,6 +689,12 @@ function showQuestionnaire() {
   let visibleRows = 0;
   for (const [rank, { label, fields }] of [...groups].sort(([a], [b]) => a - b)) {
     const context = { ...ceacRuleContext(rank, fields, state, questionnaireEntries, history), ...choices };
+    const addressCountries = new Map();
+    for (const [city, region, country, fixedCountry] of addressControls(rank, fields)) {
+      const code = fixedCountry || context.get(country);
+      addressCountries.set(city, code);
+      if (region) addressCountries.set(region, code);
+    }
     const activeItems = new Map();
     commentRows.set(rank, activeItems);
     commentContexts.set(rank, context);
@@ -718,6 +724,16 @@ function showQuestionnaire() {
       }
       if (control === 'ddlPPT_ISSUED_IN_CNTRY' && !candidate) {
         candidate = inferredPassportCountry(answers[0], context.get('tbxPPT_ISSUED_IN_STATE'));
+      }
+      if (candidate && !field.options.length) {
+        const addressCountry = addressCountries.get(control);
+        if (/city$/i.test(control)) {
+          const place = questionnaireCityParts(candidate);
+          const country = addressCountry || (place.country === 'RUSSIA' ? 'RUS' : place.country);
+          candidate = normalizeRussianCity(place.city, country) || candidate;
+        } else if (ds160ProvinceField.test(control) || /state\s*\/\s*province/i.test(field.title || '')) {
+          candidate = normalizeRussianRegion(candidate, addressCountry) || candidate;
+        }
       }
       const computed = questionnaireTextValue(field, match.binding, candidate, state);
       const option = field.options[questionnaireValueOption(field, candidate, match.binding)];

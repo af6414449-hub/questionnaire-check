@@ -1,106 +1,181 @@
-// Russian subdivisions from ISO 3166-2:RU, with common spellings and abbreviations.
-const aliases = `
-адыгея|adygea|adygeya
-алтай|altai|altay
-башкортостан|башкирия|bashkortostan|bashkiria
-бурятия|buryatia|buryatiya
-дагестан|dagestan
-ингушетия|ingushetia|ingushetiya
-кабардино балкария|кабардино балкарск|kabardino balkaria|kabardino balkarsk|кбр
-калмыкия|kalmykia|kalmykiya
-карачаево черкесия|карачаево черкесск|karachay cherkessia|karachayevo cherkessk|кчр
-карелия|karelia|kareliya
-коми|komi
-марий эл|mari el|mariy el
-мордовия|mordovia|mordoviya
-саха|якутия|sakha|yakutia|yakutiya
-северная осетия|алания|северо осетинская|north ossetia|alania|alaniya|рсо алания
-татарстан|tatarstan
-тыва|тува|tyva|tuva
-удмуртия|удмуртская|udmurtia|udmurtiya|udmurtsk
-хакасия|khakassia|khakasiya
-чечня|чеченская|chechnya|chechensk|chechen
-чувашия|чувашская|chuvashia|chuvashiya|chuvashsk
-алтайск|altaysk|altaisk
-забайкальск|zabaykalsk|zabaikalsk|transbaikal|transbaikalia
-камчатск|камчатка|kamchatsk|kamchatka
-краснодарск|краснодар|krasnodar|krasnodarsk
-красноярск|krasnoyarsk
-пермск|пермь|perm|permsk
-приморск|приморье|primorsky|primorskiy|primorsk|primorye
-ставропольск|ставрополь|stavropol|stavropolsk
-хабаровск|khabarovsk|habarovsk
-амурск|амур|amur|amursk
-архангельск|arkhangelsk|arhangelsk
-астраханск|астрахань|astrakhan|astrakhansk
-белгородск|белгород|belgorod|belgorodsk
-брянск|bryansk
-владимирск|владимир|vladimir|vladimirsk
-волгоградск|волгоград|volgograd|volgogradsk
-вологодск|вологда|vologda|vologodsk
-воронежск|воронеж|voronezh|voronezhsk
-ивановск|иваново|ivanovo|ivanovsk
-иркутск|irkutsk
-калининградск|калининград|kaliningrad|kaliningradsk
-калужск|калуга|kaluga|kaluzhsk
-кемеровск|кемерово|кузбасс|kemerovo|kemerovsk|kuzbass
-кировск|киров|kirov|kirovsk
-костромск|кострома|kostroma|kostromsk
-курганск|курган|kurgan|kurgansk
-курск|kursk
-ленинградск|ленинград|ленобл|leningrad|leningradsk
-липецк|lipetsk|lipeck
-магаданск|магадан|magadan|magadansk
-московск|мос обл|московская обл|moscow|moskovsk|moskva
-мурманск|murmansk
-нижегородск|нижний новгород|nizhny novgorod|nizhniy novgorod|nizhegorodsk|nizhny novgorodsk
-новгородск|великий новгород|novgorod|novgorodsk|veliky novgorod
-новосибирск|novosibirsk
-омск|omsk
-оренбургск|оренбург|orenburg|orenburgsk
-орловск|орел|oryol|orel|orlovsk
-пензенск|пенза|penza|penzensk
-псковск|псков|pskov|pskovsk
-ростовск|ростов на дону|ростов|rostov|rostovsk|rostov on don
-рязанск|рязань|ryazan|ryazansk
-самарск|самара|samara|samarsk
-саратовск|саратов|saratov|saratovsk
-сахалинск|сахалин|sakhalin|sakhalinsk
-свердловск|sverdlovsk
-смоленск|smolensk
-тамбовск|тамбов|tambov|tambovsk
-тверск|тверь|tver|tversk
-томск|tomsk
-тульск|тула|tula|tulsk
-тюменск|тюмень|tyumen|tumen|tyumensk
-ульяновск|ulyanovsk|ulianovsk
-челябинск|челяб|chelyabinsk|cheliabinsk|celjabinsk
-ярославск|ярославль|yaroslavl|yaroslavsk|iaroslavl
-еврейск|jewish|yevrey|yevreysk|evreysk
-ненецк|nenets|nenetsk|nenetsia|нао
-ханты мансийск|ханты мансийский югра|югра|khanty mansi|khanty mansiysk|yugra|хмао
-чукотск|чукотка|chukotka|chukotsk
-ямало ненецк|ямал|yamalo nenets|yamalo nenetsk|yamal|янао
-москва|moscow city
-санкт петербург|петербург|спб|saint petersburg|st petersburg|sankt peterburg
+// Russian subdivisions, administrative centres and commonly used city names.
+const regions = `
+Adygea Republic|адыгея|adygea|adygeya
+Altai Republic|алтай|altai|altay
+Bashkortostan Republic|башкортостан|башкирия|bashkortostan|bashkiria
+Buryatia Republic|бурятия|buryatia|buryatiya
+Dagestan Republic|дагестан|dagestan
+Ingushetia Republic|ингушетия|ingushetia|ingushetiya
+Kabardino-Balkarian Republic|кабардино балкария|кабардино балкарск|kabardino balkaria|kabardino balkarsk|кбр
+Kalmykia Republic|калмыкия|kalmykia|kalmykiya
+Karachay-Cherkess Republic|карачаево черкесия|карачаево черкесск|karachay cherkessia|karachayevo cherkessk|кчр
+Karelia Republic|карелия|karelia|kareliya
+Komi Republic|коми|komi
+Mari El Republic|марий эл|mari el|mariy el
+Mordovia Republic|мордовия|mordovia|mordoviya
+Sakha Republic|саха|якутия|sakha|yakutia|yakutiya
+North Ossetia-Alania Republic|северная осетия|алания|северо осетинская|north ossetia|alania|alaniya|рсо алания
+Tatarstan Republic|татарстан|tatarstan
+Tuva Republic|тыва|тува|tyva|tuva
+Udmurt Republic|удмуртия|удмуртская|udmurtia|udmurtiya|udmurtsk
+Khakassia Republic|хакасия|khakassia|khakasiya
+Chechen Republic|чечня|чеченская|chechnya|chechensk|chechen
+Chuvash Republic|чувашия|чувашская|chuvashia|chuvashiya|chuvashsk
+Altai Krai|алтайск|altaysk|altaisk
+Zabaykalsky Krai|забайкальск|zabaykalsk|zabaikalsk|transbaikal|transbaikalia
+Kamchatka Krai|камчатск|камчатка|kamchatsk|kamchatka
+Krasnodar Krai|краснодарск|краснодар|krasnodar|krasnodarsk
+Krasnoyarsk Krai|красноярск|krasnoyarsk
+Perm Krai|пермск|пермь|perm|permsk
+Primorsky Krai|приморск|приморье|primorsky|primorskiy|primorsk|primorye
+Stavropol Krai|ставропольск|ставрополь|stavropol|stavropolsk
+Khabarovsk Krai|хабаровск|khabarovsk|habarovsk
+Amur Region|амурск|амур|amur|amursk
+Arkhangelsk Region|архангельск|arkhangelsk|arhangelsk
+Astrakhan Region|астраханск|астрахань|astrakhan|astrakhansk
+Belgorod Region|белгородск|белгород|belgorod|belgorodsk
+Bryansk Region|брянск|bryansk
+Vladimir Region|владимирск|владимир|vladimir|vladimirsk
+Volgograd Region|волгоградск|волгоград|volgograd|volgogradsk
+Vologda Region|вологодск|вологда|vologda|vologodsk
+Voronezh Region|воронежск|воронеж|voronezh|voronezhsk
+Ivanovo Region|ивановск|иваново|ivanovo|ivanovsk
+Irkutsk Region|иркутск|irkutsk
+Kaliningrad Region|калининградск|калининград|kaliningrad|kaliningradsk
+Kaluga Region|калужск|калуга|kaluga|kaluzhsk
+Kemerovo Region|кемеровск|кемерово|кузбасс|kemerovo|kemerovsk|kuzbass
+Kirov Region|кировск|киров|kirov|kirovsk
+Kostroma Region|костромск|кострома|kostroma|kostromsk
+Kurgan Region|курганск|курган|kurgan|kurgansk
+Kursk Region|курск|kursk
+Leningrad Region|ленинградск|ленинград|ленобл|leningrad|leningradsk
+Lipetsk Region|липецк|lipetsk|lipeck
+Magadan Region|магаданск|магадан|magadan|magadansk
+Moscow Region|московск|мос обл|московская обл|moscow|moskovsk|moskva
+Murmansk Region|мурманск|murmansk
+Nizhny Novgorod Region|нижегородск|нижний новгород|nizhny novgorod|nizhniy novgorod|nizhegorodsk|nizhny novgorodsk
+Novgorod Region|новгородск|великий новгород|novgorod|novgorodsk|veliky novgorod
+Novosibirsk Region|новосибирск|novosibirsk
+Omsk Region|омск|omsk
+Orenburg Region|оренбургск|оренбург|orenburg|orenburgsk
+Oryol Region|орловск|орел|oryol|orel|orlovsk
+Penza Region|пензенск|пенза|penza|penzensk
+Pskov Region|псковск|псков|pskov|pskovsk
+Rostov Region|ростовск|ростов на дону|ростов|rostov|rostovsk|rostov on don
+Ryazan Region|рязанск|рязань|ryazan|ryazansk
+Samara Region|самарск|самара|samara|samarsk
+Saratov Region|саратовск|саратов|saratov|saratovsk
+Sakhalin Region|сахалинск|сахалин|sakhalin|sakhalinsk
+Sverdlovsk Region|свердловск|sverdlovsk
+Smolensk Region|смоленск|smolensk
+Tambov Region|тамбовск|тамбов|tambov|tambovsk
+Tver Region|тверск|тверь|tver|tversk
+Tomsk Region|томск|tomsk
+Tula Region|тульск|тула|tula|tulsk
+Tyumen Region|тюменск|тюмень|tyumen|tumen|tyumensk
+Ulyanovsk Region|ульяновск|ulyanovsk|ulianovsk
+Chelyabinsk Region|челябинск|челяб|chelyabinsk|cheliabinsk|celjabinsk
+Yaroslavl Region|ярославск|ярославль|yaroslavl|yaroslavsk|iaroslavl
+Jewish Autonomous Region|еврейск|jewish|yevrey|yevreysk|evreysk
+Nenets Autonomous Okrug|ненецк|nenets|nenetsk|nenetsia|нао
+Khanty-Mansi Autonomous Okrug|ханты мансийск|ханты мансийский югра|югра|khanty mansi|khanty mansiysk|yugra|хмао
+Chukotka Autonomous Okrug|чукотск|чукотка|chukotka|chukotsk
+Yamalo-Nenets Autonomous Okrug|ямало ненецк|ямал|yamalo nenets|yamalo nenetsk|yamal|янао
+Moscow|москва|moscow city
+Saint Petersburg|санкт петербург|петербург|спб|saint petersburg|st petersburg|sankt peterburg
 `.trim().split('\n').map((line) => line.split('|'));
 
 function regionKey(value) {
   return String(value ?? '').toLowerCase().replace(/ё/g, 'е')
     .replace(/[^\p{L}]+/gu, ' ').trim().split(' ')
-    .filter((word) => !/^(?:г|город|обл|область|области|край|края|респ|республика|республики|регион|автономн\p{L}*|округ|ао|губерния|region|oblast|oblasts|obl|krai|kray|republic|province|autonomous|district|territory)$/u.test(word))
+    .filter((word) => !/^(?:г|город|обл|область|области|край|края|респ|республика|республики|регион|автономн\p{L}*|округ|ао|губерния|region|oblast|oblasts|obl|krai|kray|republic|province|autonomous|district|territory|okrug)$/u.test(word))
     .map((word) => word.replace(/ск(?:ая|ой|ую|ие|ий|ого|ому|ом|ое)$/u, 'ск')
       .replace(/sk(?:aya|aja|aia|iy|y|ij|oy)$/u, 'sk'))
     .join(' ');
 }
 
-const regions = aliases.map((group) => group.map(regionKey));
+const placeKey = (value) => String(value ?? '').toLowerCase().replace(/ё/g, 'е')
+  .replace(/[’‘']/gu, '').replace(/[^\p{L}]+/gu, ' ').trim();
+
+const regionNames = regions.map(([name, ...aliases]) => [name, [name, ...aliases].map(regionKey)]);
+const formalRegionNames = new Map(regions.flatMap(([name]) => [
+  [placeKey(name), name], [placeKey(name.replace(/ Region$/, ' Oblast')), name],
+]));
+
+const cityNames = [
+  'Abakan|Абакан', 'Anadyr|Анадырь', 'Anapa|Анапа', 'Angarsk|Ангарск', 'Arkhangelsk|Архангельск',
+  'Artem|Артём', 'Astrakhan|Астрахань', 'Barnaul|Барнаул', 'Belgorod|Белгород', 'Biysk|Бийск',
+  'Blagoveshchensk|Благовещенск', 'Bratsk|Братск', 'Bryansk|Брянск', 'Cheboksary|Чебоксары',
+  'Chelyabinsk|Челябинск', 'Cherepovets|Череповец', 'Cherkessk|Черкесск', 'Chita|Чита',
+  'Derbent|Дербент', 'Dzerzhinsk|Дзержинск', 'Elektrostal|Электросталь', 'Elista|Элиста',
+  'Gelendzhik|Геленджик', 'Gorno-Altaysk|Горно-Алтайск', 'Grozny|Грозный', 'Irkutsk|Иркутск',
+  'Ivanovo|Иваново', 'Izhevsk|Ижевск', 'Kaliningrad|Калининград', 'Kaluga|Калуга',
+  'Kazan|Казань', 'Kemerovo|Кемерово', 'Khabarovsk|Хабаровск', 'Khanty-Mansiysk|Ханты-Мансийск',
+  'Khimki|Химки', 'Kirov|Киров', 'Kislovodsk|Кисловодск', 'Kogalym|Когалым', 'Komsomolsk-on-Amur|Комсомольск-на-Амуре',
+  'Kostroma|Кострома', 'Krasnodar|Краснодар', 'Krasnoyarsk|Красноярск', 'Kurgan|Курган',
+  'Kursk|Курск', 'Kyzyl|Кызыл', 'Lipetsk|Липецк', 'Lyubertsy|Люберцы', 'Magadan|Магадан',
+  'Magnitogorsk|Магнитогорск', 'Makhachkala|Махачкала', 'Maykop|Майкоп', 'Moscow|Москва',
+  'Murmansk|Мурманск', 'Mytishchi|Мытищи', 'Naberezhnye Chelny|Набережные Челны',
+  'Nakhodka|Находка', 'Nalchik|Нальчик', 'Naryan-Mar|Нарьян-Мар', 'Neftekamsk|Нефтекамск',
+  'Nizhnevartovsk|Нижневартовск', 'Nizhny Novgorod|Нижний Новгород',
+  'Nizhny Tagil|Нижний Тагил', 'Norilsk|Норильск', 'Novokuznetsk|Новокузнецк',
+  'Novorossiysk|Новороссийск', 'Novosibirsk|Новосибирск', 'Obninsk|Обнинск', 'Omsk|Омск',
+  'Orenburg|Оренбург', 'Orsk|Орск', 'Oryol|Орёл', 'Penza|Пенза', 'Perm|Пермь',
+  'Petropavlovsk-Kamchatsky|Петропавловск-Камчатский', 'Petrozavodsk|Петрозаводск',
+  'Podolsk|Подольск', 'Pskov|Псков', 'Pyatigorsk|Пятигорск', 'Rostov-on-Don|Ростов-на-Дону',
+  'Ryazan|Рязань', 'Rybinsk|Рыбинск', 'Saint Petersburg|Санкт-Петербург',
+  'Salekhard|Салехард', 'Samara|Самара', 'Saransk|Саранск', 'Saratov|Саратов',
+  'Smolensk|Смоленск', 'Sochi|Сочи', 'Stavropol|Ставрополь', 'Sterlitamak|Стерлитамак',
+  'Surgut|Сургут', 'Syktyvkar|Сыктывкар', 'Taganrog|Таганрог', 'Tambov|Тамбов',
+  'Tolyatti|Тольятти', 'Tomsk|Томск', 'Tula|Тула', 'Tver|Тверь', 'Tyumen|Тюмень',
+  'Ufa|Уфа', 'Ulan-Ude|Улан-Удэ', 'Ulyanovsk|Ульяновск', 'Ussuriysk|Уссурийск',
+  'Veliky Novgorod|Великий Новгород', 'Vladikavkaz|Владикавказ', 'Vladimir|Владимир',
+  'Vladivostok|Владивосток', 'Volgograd|Волгоград', 'Vologda|Вологда', 'Voronezh|Воронеж',
+  'Yakutsk|Якутск', 'Yaroslavl|Ярославль', 'Yekaterinburg|Екатеринбург',
+  'Yoshkar-Ola|Йошкар-Ола', 'Yuzhno-Sakhalinsk|Южно-Сахалинск',
+].map((line) => {
+  const [name, russian] = line.split('|');
+  return [name, [placeKey(name), placeKey(russian)]];
+});
+
+function oneTypo(left, right) {
+  if (Math.abs(left.length - right.length) > 1 || left === right) return false;
+  const limit = Math.min(left.length, right.length);
+  let first = 0;
+  while (first < limit && left[first] === right[first]) first++;
+  if (left.length > right.length) return left.slice(first + 1) === right.slice(first);
+  if (left.length < right.length) return left.slice(first) === right.slice(first + 1);
+  if (left.slice(first + 1) === right.slice(first + 1)) return true;
+  return left[first] === right[first + 1] && left[first + 1] === right[first]
+    && left.slice(first + 2) === right.slice(first + 2);
+}
+
+function matchPlace(places, key, minLength) {
+  const exact = places.filter(([, aliases]) => aliases.includes(key));
+  if (exact.length || key.length < minLength) return exact.length === 1 ? exact[0][0] : '';
+  const near = places.filter(([, aliases]) => aliases.some((alias) => oneTypo(key, alias)));
+  return near.length === 1 ? near[0][0] : '';
+}
+
+export function normalizeRussianCity(value, country) {
+  if (country && country !== 'RUS') return '';
+  const key = placeKey(value);
+  const minLength = country === 'RUS' ? 4 : /[а-яё]/iu.test(value) ? 5 : Infinity;
+  return matchPlace(cityNames, key, minLength);
+}
+
+export function normalizeRussianRegion(value, country) {
+  if (country && country !== 'RUS') return '';
+  const minLength = country || /[а-яё]/iu.test(value) ? 6 : Infinity;
+  return formalRegionNames.get(placeKey(value)) || matchPlace(regionNames, regionKey(value), minLength);
+}
+
 export function isRussianRegion(value) {
   const key = regionKey(value);
   if (!key) return false;
-  if (regions.some((group) => group.includes(key))) return true;
+  if (normalizeRussianRegion(value) || regionNames.some(([, aliases]) => aliases.includes(key))) return true;
   if (key.length < 6) return false;
-  return regions.filter((group) => group.some((name) =>
+  return regionNames.filter(([, aliases]) => aliases.some((name) =>
     name.startsWith(key) && key.length >= name.length * 0.65
     || (' ' + key + ' ').includes(' ' + name + ' ') && name.length >= 6)).length === 1;
 }

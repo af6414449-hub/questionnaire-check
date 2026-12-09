@@ -2486,7 +2486,7 @@ function normalizeCeacText(value, streetLine, province) {
   return cleaned;
 }
 
-function englishAddressForQuestionnaire(value) {
+function englishAddressForQuestionnaire(value, streetLine) {
   let house = '';
   let address = value
     .replace(/(?<![\p{L}\d])(\d+[\p{L}]?)\s*[, ]*\s*(?:корпус|корп\.?|korpus|korp\.?|[кk]\.?)\s*(?:№\s*)?(\d+[\p{L}]?)(?![\p{L}\d])/giu, '$1-$2')
@@ -2502,6 +2502,18 @@ function englishAddressForQuestionnaire(value) {
     .replace(/([,;])(?:\s*[,;])+/g, '$1')
     .replace(/^[\s,;]+|[\s,;]+$/g, '')
     .replace(/[ \t]+/g, ' ');
+  if (!house && streetLine === '1') {
+    const trailing = address.match(/^(.*?)[\s,;]+[№#]?\s*(\d+\p{L}?(?:[/-]\d+\p{L}?)*)([\s,;]+(?:apt\.|office)\s+\S.*)?$/iu);
+    if (trailing) {
+      const [, street, number, unit = ''] = trailing;
+      const beginsWithHouse = /^\d+\p{L}?(?:[/-]\d+\p{L}?)*(?=\s|[,;]|$)(?!\s+(?:лет|годов|годовщины)(?=\s|$))/iu.test(street);
+      const numberBelongsToStreetOrUnit = /(?:^|[\s,;])(?:apt\.|office|мкр(?:-н)?\.?|микрорайон|microdistrict|route|highway|шоссе)$/iu.test(street.trim());
+      if (!beginsWithHouse && !numberBelongsToStreetOrUnit && /\p{L}/u.test(street)) {
+        house = number;
+        address = street + unit;
+      }
+    }
+  }
   return [house, address].filter(Boolean).join(' ');
 }
 
@@ -2513,7 +2525,7 @@ function englishAddressOrdinal(digits) {
 
 function englishTextForQuestionnaire(value, control, streetLine) {
   const geography = streetLine || /city|province|region|state|addr/i.test(control);
-  let translated = streetLine ? englishAddressForQuestionnaire(value) : value;
+  let translated = streetLine ? englishAddressForQuestionnaire(value, streetLine) : value;
   if (geography) {
     translated = translated
       .replace(ds160CityPattern, (city) => ds160CityNames.get(city.toLowerCase()))
