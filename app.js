@@ -301,7 +301,7 @@ function socialCommentsForRow(match, value, field) {
     if (!own) return [];
     const comments = ceacSocialEntryComments(own);
     if (mode === 'list-social-additional-handle') {
-      const link = ceacSocialAdditionalHandle(own.token);
+      const link = own.extra ? own.link : ceacSocialAdditionalHandle(own.token);
       if (field?.maxLength > 0 && link.length > field.maxLength) {
         comments.push('Ссылка не помещается в поле: ' + link.length + ' символов, допустимо ' + field.maxLength + '. Введите вручную.');
       }

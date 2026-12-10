@@ -448,6 +448,7 @@ function reviewPeriods(rows, at, source, i20Match, add, isUnder14 = false) {
 }
 
 function employmentSourceRange(value) {
+  if (ceacEmpty(value)) return null;
   const time = i20CalendarDate(value);
   if (time != null) return { earliest: time, latest: time };
   const partial = String(value).trim().match(/^(?:(0?[1-9]|1[0-2])[./-])?(\d{4})$/);

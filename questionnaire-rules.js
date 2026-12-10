@@ -350,8 +350,17 @@ const travelCompanionGivenNames = new Set(`
   fatima gul gulnar hanna hassan hayk hussein ibrahim jazmin jiho jiwon karim leila leyla linh mahmoud mehmet mina
   mohammad mohammed mustafa narek noor nuray omar priya rahul rashid reza sabah sanjay selim tigran timucin vikram
   xiaoming xiaoyu yijun yuki yuna
+  artsiom artsem artyom lizaveta katsiaryna dzmitry dzmity navum yauhen yauheniya yauheni dzianis vadzim volha iryna larysa
+  liudmila natallia sviatlana tatstsiana uladzimir aleh aliaksandr aliaksei aliaksandra andrei anastasiya anton maksim marharyta
+  maryia nataliya nina olga pavel petr polina roman syarhei sergey stanislav tatyana vadim valery viktar viktoryia yahor yaroslav
+  zhanna zinaida mikhail mikita nadezhda nikita nikolai oleg oksana raisa semen sofia svetlana tamara timur viktor vladimir yulia yury
+  veranika hanna ilya ivan kiryl kristina valeryia dziyana yuliya
+
+  арцём арцем лізавета кацярына дзмітрый дзмітры навум яўген яўгенія дзяніс вадзім вольга ірына ларыса людміла наталля святлана
+  таццяна уладзімір алег аляксандр аляксей андрэй анастасія антон максім маргарыта марыя ніна ольга павел пётр паліна раман сяргей
+  станислав ягор яраслаў жанна зінаіда міхаіл мікіта
 `.trim().split(/\s+/u).map(travelCompanionNameKey));
-const travelCompanionSurnameEnding = /(?:chev|chuk|czuk|dze|enko|eva|ev|ian|ic|iuk|ovich|ovych|ov|ova|oglu|shvili|ska|skaya|ski|skiy|sky|son|yan|yuk|zade|чук|дзе|енко|ева|ев|ова|ов|оглу|ская|ский|швили|ян|юк)$/u;
+const travelCompanionSurnameEnding = /(?:chev|chuk|czuk|dze|enko|enka|anka|ets|avets|ovets|eva|ev|eu|yeu|ayeu|au|ou|ian|ic|ich|vich|iuk|ovich|ovych|ov|ova|oglu|shvili|ska|skaya|ski|skiy|sky|son|yan|yuk|zade|чук|дзе|енко|энка|анка|ец|авец|ева|ев|еў|оў|аў|ова|ов|оглу|ская|ский|швили|ян|юк|віч)$/u;
 
 function travelCompanionNameKey(value) {
   return questionnaireKeyText(value).normalize('NFD').replace(/([a-z])\p{M}+/gu, '$1').normalize('NFC');
@@ -502,7 +511,8 @@ function monthlyIncomeAmount(value) {
 }
 
 function questionnaireAnswerPart(raw, mode, partial) {
-  if (!mode?.startsWith('date-') || emptyQuestionnaireAnswer(raw)) return raw;
+  if (!mode?.startsWith('date-')) return raw;
+  if (ceacEmpty(raw)) return '';
   const date = String(raw).trim();
   const dmy = date.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
   const ymd = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -636,7 +646,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   if (mode === 'social-additional-flag') return ceacSocialAdditionalEntries(value).length ? 'Y' : 'N';
   if (mode === 'has-countries') return ceacNo(value) ? 'N' : ceacListItems(value, 'list-country').length ? 'Y' : '';
   if (mode === 'sevis') return value.replace(/\s+/g, '').toUpperCase();
-  if (mode === 'occupation') return occupationChoice(value, field);
+  if (mode === 'occupation') return ceacEmpty(value) ? '' : occupationChoice(value, field);
   if (mode === 'occupation-explanation') {
     return ceacEmpty(value) || occupationChoice(value, {}) === 'N' || /^(?:другое|other)$/i.test(key) ? '' : value;
   }
@@ -685,7 +695,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
     return part === 0 ? country : city;
   }
   if (mode === 'residence-country' || mode === 'nationality-country') return countryInQuestionnaireText(field, value);
-  if (mode === 'country') return countryCandidate(value);
+  if (mode === 'country') return countryOptionFor(field, countryCandidate(value));
   if (mode === 'date-day') return /^(?:0?[1-9]|[12]\d|3[01])$/.test(value) ? value.padStart(2, '0') : '';
   if (mode === 'date-month') {
     const months = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
@@ -712,7 +722,24 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
 }
 
 const ownChoice = (choices, key) => Object.hasOwn(choices, key) ? choices[key] : undefined;
-const countryCandidate = (value) => ownChoice(ceacCountryDictionary(), questionnaireKeyText(value)) ?? value?.trim() ?? '';
+const countryOfficialPrefix = /^(?:the\s+)?(?:(?:people's|democratic|islamic|socialist|united|bolivarian|plurinational|oriental|federative|arab|syrian|lao)\s+)*(?:republic|state|kingdom|commonwealth|federation|union|principality|sultanate|duchy)\s+of\s+(?:the\s+)?/u;
+const countryOfficialSuffix = /\s+(?:republic|federation|kingdom|commonwealth|union|principality|sultanate)$/u;
+// Название страны приводится к подписи списка: «UNITED STATES» → «UNITED STATES OF AMERICA».
+function countryOptionFor(field, candidate) {
+  if (!candidate || questionnaireValueOption(field, candidate) >= 0) return candidate;
+  const key = questionnaireKeyText(candidate);
+  const matches = (field?.options || []).filter(({ label }) => questionnaireKeyText(label).startsWith(key + ' '));
+  return matches.length === 1 ? matches[0].label : candidate;
+}
+
+const countryCandidate = (value) => {
+  const key = questionnaireKeyText(value);
+  const direct = ownChoice(ceacCountryDictionary(), key);
+  if (direct) return direct;
+  const stripped = key.replace(countryOfficialPrefix, '').replace(countryOfficialSuffix, '').trim();
+  if (stripped && stripped !== key) return ownChoice(ceacCountryDictionary(), stripped) ?? stripped;
+  return value?.trim() ?? '';
+};
 
 function questionnaireValueOption(field, candidate, binding) {
   const key = questionnaireKeyText(candidate);
@@ -1377,6 +1404,7 @@ const ceacLanguageNames = {
   deutsch: 'GERMAN', français: 'FRENCH', español: 'SPANISH', italiano: 'ITALIAN', português: 'PORTUGUESE',
 };
 const ceacCountryNames = {
+  'russian federation': 'RUSSIA',
   ...questionnaireCountries, 'соединенные штаты': 'UNITED STATES', 'соединенные штаты америки': 'UNITED STATES',
   'объединенные арабские эмираты': 'UNITED ARAB EMIRATES', великобритания: 'UNITED KINGDOM',
   'соединенное королевство': 'UNITED KINGDOM', 'чешская республика': 'CZECH REPUBLIC',
@@ -1419,7 +1447,7 @@ const countryInflectionEndings = [
 let countryMentions;
 
 function countryInQuestionnaireText(field, value) {
-  const exact = countryCandidate(value);
+  const exact = countryOptionFor(field, countryCandidate(value));
   if (!exact || questionnaireValueOption(field, exact) >= 0) return exact;
   if (!countryMentions) {
     const aliases = new Map([
@@ -1479,8 +1507,12 @@ function stripSettlementType(value) {
 }
 
 let cityCountryNames;
+// Часть адреса, которая обозначает район, а не населённый пункт.
+const cityDistrictPart = /^(?:[\p{L}\p{M}'’-]+\s+){0,3}(?:район|р-н|rayon|raion|district|округ|уезд|волость)$/iu;
+
 function questionnaireCityParts(value, countryOption) {
-  const text = stripSettlementType(value);
+  const text = stripSettlementType(value).split(/\s*[,;]+\s*/)
+    .filter((part) => part && !cityDistrictPart.test(part.trim())).join(', ');
   if (!text) return { country: '', city: '' };
   cityCountryNames ??= new Map([
     ...Object.entries(ceacCountryDictionary()).flatMap(([name, label]) => [
@@ -1690,7 +1722,7 @@ function ceacSocialProfilePathname(platform, pathname) {
 }
 
 function ceacSocialLinkEntry(token) {
-  const entry = { token, kind: 'link', platform: '', handle: '', link: '', pathname: '', post: '', host: '', trimmed: false };
+  const entry = { token, kind: 'link', platform: '', handle: '', link: '', pathname: '', post: '', host: '', trimmed: false, extra: '', name: '' };
   let url;
   try { url = new URL(/^https?:\/\//i.test(token) ? token : 'https://' + token); } catch { return entry; }
   if (!/^https?:$/.test(url.protocol)) return entry;
@@ -1706,19 +1738,53 @@ function ceacSocialLinkEntry(token) {
   return entry;
 }
 
+// Соцсети, которых нет в списке DS-160: платформа указывается названием, ссылка собирается по шаблону.
+const ceacSocialExtraPlatforms = {
+  telegram: { name: 'Telegram', aliases: ['telegram', 'телеграм', 'телеграмм', 'тг', 'tg'], link: 'https://t.me/{handle}' },
+  tiktok: { name: 'TikTok', aliases: ['tiktok', 'тикток', 'тик ток', 'tik tok', 'tik-tok'], link: 'https://www.tiktok.com/@{handle}' },
+  threads: { name: 'Threads', aliases: ['threads', 'тредс'], link: 'https://www.threads.com/@{handle}' },
+  whatsapp: { name: 'WhatsApp', aliases: ['whatsapp', 'ватсап', 'вацап'], link: 'https://wa.me/{handle}' },
+  viber: { name: 'Viber', aliases: ['viber', 'вайбер'], link: 'https://viber.com/{handle}' },
+};
+const ceacSocialExtraAliases = new Map(Object.entries(ceacSocialExtraPlatforms)
+  .flatMap(([key, { aliases }]) => aliases.map((alias) => [questionnaireKeyText(alias), key])));
+const ceacSocialExtraKey = (token) => ceacSocialExtraAliases.get(questionnaireKeyText(token).replace(/[:：;.,-]+$/u, '').trim()) || '';
+// Многословные названия склеиваем, чтобы они не попадали в разбор по словам.
+const ceacSocialExtraCollapse = /(?<![\p{L}\p{N}])(?:тик\s+ток|tik\s+tok|tik-tok)(?![\p{L}\p{N}])/giu;
+
 // Разбор ответа 5.7.1. Позиции сохраняются: нераспознанные фрагменты дают запись без аккаунта.
 function ceacSocialParse(value, platformCodes) {
   const codes = platformCodes ?? ceacSocialPlatformCodes(sourceQuestionnaireAnswer({}, '5.7', questionnaireEntries));
-  const blank = (token, kind) => ({ token, kind, platform: '', handle: '', link: '', pathname: '', post: '', host: '', trimmed: false });
-  const entries = String(value || '').trim().split(/[\s,;]+/).filter(Boolean)
-    .filter((token) => !ceacEmpty(token) && !ceacNA(token) && !ceacNo(token) && !ceacSocialSkip.test(token))
-    .map((token) => ceacSocialLinkLike(token) ? ceacSocialLinkEntry(token)
+  const blank = (token, kind) => ({ token, kind, platform: '', handle: '', link: '', pathname: '', post: '', host: '', trimmed: false, extra: '', name: '' });
+  const tokens = String(value || '').replace(ceacSocialExtraCollapse, 'tiktok').trim().split(/[\s,;]+/).filter(Boolean)
+    .filter((token) => !ceacEmpty(token) && !ceacNA(token) && !ceacNo(token) && !ceacSocialSkip.test(token));
+  const entries = [];
+  let pending = null;
+  for (const token of tokens) {
+    const extraKey = ceacSocialExtraKey(token);
+    if (extraKey) {
+      pending = { ...blank(token, 'platform'), extra: extraKey, name: ceacSocialExtraPlatforms[extraKey].name };
+      entries.push(pending);
+      continue;
+    }
+    const entry = ceacSocialLinkLike(token) ? ceacSocialLinkEntry(token)
       : ceacSocialHandle.test(token) ? { ...blank(token, 'handle'), handle: token.replace(/^@/, '') }
-        : blank(token, 'other'));
+        : blank(token, 'other');
+    if (pending && (entry.kind === 'handle' || (entry.kind === 'link' && !entry.platform))) {
+      const template = ceacSocialExtraPlatforms[pending.extra].link;
+      pending.token += ' ' + token;
+      pending.handle = entry.handle || '';
+      pending.link = entry.kind === 'handle' ? template.replace('{handle}', entry.handle) : ceacSocialAdditionalHandle(entry.token);
+      pending = null;
+      continue;
+    }
+    if (entry.kind === 'link' && entry.platform) pending = null;
+    entries.push(entry);
+  }
   const used = new Set(entries.map((entry) => entry.platform).filter(Boolean));
   const pool = codes.filter((code) => !used.has(code));
   for (const entry of entries) {
-    if (entry.kind !== 'handle') continue;
+    if (entry.kind !== 'handle' || entry.extra) continue;
     const code = pool.shift() || '';
     const template = ownChoice(ceacSocialLinkFormat, code);
     entry.platform = code;
@@ -1733,20 +1799,22 @@ function ceacSocialAccounts(value, platformCodes) {
     ? { platform: entry.platform, handle: entry.handle, url: entry.token, link: entry.link } : null);
 }
 
-// Основной список DS-160: платформа есть в списке анкеты. Ссылки на соцсети вне списка сюда не попадают.
+// Основной список DS-160: платформа есть в списке анкеты. Соцсети вне списка сюда не попадают.
 const ceacSocialMainEntries = (value, platformCodes) => ceacSocialParse(value, platformCodes)
-  .filter((entry) => !(entry.kind === 'link' && !entry.platform));
-// Блок Additional Social Media: ссылки на соцсети, которых нет в списке DS-160.
+  .filter((entry) => !entry.extra && !(entry.kind === 'link' && !entry.platform));
+// Блок Additional Social Media: соцсети, которых нет в списке DS-160.
 const ceacSocialAdditionalEntries = (value, platformCodes) => ceacSocialParse(value, platformCodes)
-  .filter((entry) => entry.kind === 'link' && !entry.platform);
+  .filter((entry) => entry.extra || (entry.kind === 'link' && !entry.platform));
 function ceacSocialMainAccounts(value, platformCodes) {
   return ceacSocialMainEntries(value, platformCodes).map((entry) => entry.account
     ? { platform: entry.platform, handle: entry.handle, url: entry.token, link: entry.link } : null);
 }
 // Платформа для блока Additional: адрес до первого слэша после домена.
 function ceacSocialAdditionalPlatform(token) {
+  const text = String(token || '').trim();
+  if (!text) return '';
   try {
-    const url = new URL(/^https?:\/\//i.test(token) ? token : 'https://' + token);
+    const url = new URL(/^https?:\/\//i.test(text) ? text : 'https://' + text);
     return /^https?:$/.test(url.protocol) ? url.protocol + '//' + url.host + '/' : '';
   } catch { return ''; }
 }
@@ -1767,6 +1835,11 @@ function ceacSocialIdentifier(value) {
 function ceacSocialEntryComments(entry) {
   const comments = [];
   const text = String(entry?.token || '');
+  if (entry?.extra) {
+    comments.push('Соцсеть «' + entry.name + '» не входит в список DS-160 — перенесена в блок Additional Social Media.');
+    if (!entry.link) comments.push('Укажите идентификатор или ссылку на профиль.');
+    return comments;
+  }
   if (entry?.kind === 'other') {
     if (ceacSocialFragment.test(text)) {
       comments.push('Не удалось разобрать фрагмент «' + text + '» — проверьте, не разорвана ли ссылка.');
@@ -1804,10 +1877,12 @@ function ceacListValue(value, mode, index, field) {
     return (mode === 'list-social-handle' ? account?.link : account?.platform) || '';
   }
   if (mode === 'list-social-additional-platform') {
-    return ceacSocialAdditionalPlatform(ceacSocialAdditionalEntries(value)[index]?.token);
+    const entry = ceacSocialAdditionalEntries(value)[index];
+    return entry?.extra ? entry.name : ceacSocialAdditionalPlatform(entry?.token);
   }
   if (mode === 'list-social-additional-handle') {
-    const link = ceacSocialAdditionalHandle(ceacSocialAdditionalEntries(value)[index]?.token);
+    const entry = ceacSocialAdditionalEntries(value)[index];
+    const link = entry?.extra ? entry.link : ceacSocialAdditionalHandle(entry?.token);
     return field?.maxLength > 0 && link.length > field.maxLength ? '' : link;
   }
   const item = ceacListItems(value, mode, field)[index] || '';
@@ -2460,6 +2535,15 @@ function questionnairePhoneCountry(control, context, home, work) {
   return '';
 }
 
+// Название учебного заведения указывает на школу или лицей: направление обучения — ACADEMIC.
+const isSecondarySchoolName = (value) => {
+  const key = questionnaireKeyText(value);
+  if (!key) return false;
+  const higher = /\b(?:university|academy|institute|universitet|akademiya|institut)\b|(?:^|[^\p{L}])(?:университет|академи|институт|університет|академ|інститут)/iu;
+  if (higher.test(key)) return false;
+  return /\b(?:school|lyceum|gymnasium|shkola|litsey|gimnaziya|kolledzh|tekhnikum|uchilishche)\b|(?:^|[^\p{L}])(?:школ|лице[йя]|гимнази|колледж|техникум|училищ|ліцэй|гімназ|каледж|тэхнікум|вучылішч)/iu.test(key);
+};
+
 function resolveQuestionnaireCandidate(field, match, answers, state = {}, entries, history) {
   const control = questionnaireControl(field);
   if (control === 'rblPreviouslyEmployed' && history?.dtlPrevEmpl?.onlyOlderWork) return 'N';
@@ -2489,6 +2573,12 @@ function resolveQuestionnaireCandidate(field, match, answers, state = {}, entrie
   }
   if (match?.binding.mode === 'past-us-visit' && !/^(да|yes|y)$/i.test(questionnaireKeyText(sourceQuestionnaireAnswer(state, '4.1')))) return '';
   if (match?.binding.mode === 'driver-license' && /^(нет|no|n)$/i.test(questionnaireKeyText(sourceQuestionnaireAnswer(state, '4.3')))) return '';
+  if (match?.binding.mode === 'course-of-study') {
+    const sibling = historySourceControl(control.replace(/tbxSchoolCourseOfStudy$/, 'tbxSchoolName'), history);
+    const siblingBinding = sibling ? findQuestionnaireBinding({}, 13, sibling) : null;
+    const name = siblingBinding ? sourceQuestionnaireAnswer(state, siblingBinding.number, entries) : '';
+    if (isSecondarySchoolName(name)) return 'ACADEMIC';
+  }
   const rule = ceacRule(pageRank(field.pageTitle || '', pageKey(field)), questionnaireControl(field));
   if (rule?.exception && answers.some(ceacNA) || ceacDateSourceProblem(match, state, field)) return '';
   return match
