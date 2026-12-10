@@ -290,15 +290,28 @@ function i20CaptionText(items) {
   return sentence ? value : 'Форма I-20: ' + value;
 }
 
-function socialCommentsForRow(match, value) {
+function socialCommentsForRow(match, value, field) {
   const mode = match?.binding?.mode;
   const raw = (match?.entries || []).map((entry) => entry.raw ?? entry.answer).join(' ');
   const part = Number(match?.binding?.part || 0);
-  const entries = ceacSocialParse(raw);
+  const additional = mode?.startsWith('list-social-additional-');
+  const entries = additional ? ceacSocialAdditionalEntries(raw) : ceacSocialMainEntries(raw);
+  const own = entries[part];
+  if (additional) {
+    if (!own) return [];
+    const comments = ceacSocialEntryComments(own);
+    if (mode === 'list-social-additional-handle') {
+      const link = ceacSocialAdditionalHandle(own.token);
+      if (field?.maxLength > 0 && link.length > field.maxLength) {
+        comments.push('Ссылка не помещается в поле: ' + link.length + ' символов, допустимо ' + field.maxLength + '. Введите вручную.');
+      }
+    }
+    return [...new Set(comments)];
+  }
   if (mode === 'list-social-handle') {
     const wanted = String(value || '').trim();
-    const own = entries.find((entry) => entry.account && (entry.link === wanted || entry.token === wanted));
-    return own ? ceacSocialEntryComments(own) : [];
+    const entry = entries.find((item) => item.account && (item.link === wanted || item.token === wanted)) || own;
+    return entry ? ceacSocialEntryComments(entry) : [];
   }
   // Строка идентификатора скрыта, пока не выбрана платформа, поэтому замечания по
   // нераспознанным фрагментам показываем на строке платформы — и один раз, на первой.
@@ -306,6 +319,9 @@ function socialCommentsForRow(match, value) {
   const comments = [];
   for (const entry of entries) {
     if (!entry.account) comments.push(...ceacSocialEntryComments(entry));
+  }
+  if (!entries.length && ceacSocialAdditionalEntries(raw).length) {
+    comments.push('Все ссылки из ответа перенесены в блок Additional Social Media — в списке DS-160 таких платформ нет.');
   }
   return [...new Set(comments)];
 }
@@ -337,8 +353,8 @@ function rowComments(items, match) {
       comments.push('Не удалось уверенно разделить имя и фамилию. Сверьте с паспортом и заполните оба поля.');
     }
   }
-  if (mode === 'list-social-platform' || mode === 'list-social-handle') {
-    comments.push(...socialCommentsForRow(match, value));
+  if (mode === 'list-social-platform' || mode === 'list-social-handle' || mode?.startsWith('list-social-additional-')) {
+    comments.push(...socialCommentsForRow(match, value, items[0].field));
   }
   return comments;
 }
@@ -376,7 +392,8 @@ function fieldRow(items, rank, titleText, isDate = false) {
   }
   const sourceCell = document.createElement('div');
   sourceCell.className = 'edit';
-  const sharedList = ['list-country', 'list-language'].includes(match.binding.mode);
+  const sharedList = ['list-country', 'list-language'].includes(match.binding.mode)
+    || match.binding.mode?.startsWith('list-social-') || match.binding.mode === 'social-additional-flag';
   for (const [index, entry] of match.entries.entries()) {
     const raw = entry.raw ?? entry.answer;
     const input = editor({
@@ -799,14 +816,16 @@ function showQuestionnaire() {
         commentCells.set(rank + '|' + control, row.lastElementChild);
       }
       const listMode = item.match?.binding.mode;
-      if (['list-country', 'list-language'].includes(listMode)) {
-        if (sharedListSource?.mode === listMode && sharedListSource.inactive === item.inactive) {
+      const sharedGroup = ['list-country', 'list-language'].includes(listMode) ? listMode
+        : (listMode?.startsWith('list-social-') || listMode === 'social-additional-flag') ? 'list-social' : '';
+      if (sharedGroup) {
+        if (sharedListSource?.mode === sharedGroup && sharedListSource.inactive === item.inactive) {
           sharedListSource.cell.rowSpan++;
           row.deleteCell(1);
-        } else sharedListSource = { mode: listMode, inactive: item.inactive, cell: row.cells[1] };
-        if (!item.inactive) {
-          if (!listSummaries.has(listMode)) listSummaries.set(listMode, { item, cell: row.lastElementChild, count: 0 });
-          if (item.value) listSummaries.get(listMode).count++;
+        } else sharedListSource = { mode: sharedGroup, inactive: item.inactive, cell: row.cells[1] };
+        if (sharedGroup !== 'list-social' && !item.inactive) {
+          if (!listSummaries.has(sharedGroup)) listSummaries.set(sharedGroup, { item, cell: row.lastElementChild, count: 0 });
+          if (item.value) listSummaries.get(sharedGroup).count++;
         }
       } else sharedListSource = null;
       rows.push(row);

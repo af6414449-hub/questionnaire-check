@@ -70,6 +70,7 @@ const questionnaireBindings = {
     tbxAPP_HOME_TEL: ['5.3', 'phone'], tbxAPP_MOBILE_TEL: ['5.4', 'phone'],
     tbxAPP_BUS_TEL: ['5.5', 'phone'], rblAddPhone: '5.5.1',
     tbxAPP_EMAIL_ADDR: '5.6', rblAddEmail: '5.6.1',
+    rblAddSocial: ['5.7.1', 'social-additional-flag'],
   },
   7: {
     ddlPPT_TYPE: ['6.1', 'passport-type'],
@@ -391,6 +392,7 @@ function findQuestionnaireBinding(field, section, control = questionnaireControl
     dtlAddPhone: ['@138', 'list-phone'], dtlAddEmail: ['@141', 'list-email'],
     dtlLANGUAGES: ['@290', 'list-language'], dtlCountriesVisited: ['14.2', 'list-country'],
     dtlSocial: ['5.7.1', list[3] === 'ddlSocialMedia' ? 'list-social-platform' : 'list-social-handle'],
+    dtlAddSocial: ['5.7.1', list[3] === 'tbxAddSocialPlat' ? 'list-social-additional-platform' : 'list-social-additional-handle'],
   }[list[1]];
   if (source && Number(list[2]) < (ceacRepeatCounts[list[1]] ?? 0)) {
     return { number: source[0], mode: source[1], part: Number(list[2]) };
@@ -631,6 +633,7 @@ function normalizeQuestionnaireValue(field, answers, binding = {}) {
   }
   if (/POSTAL|ZIP|postal|zip/i.test(questionnaireControl(field))) return value.replace(/\./g, '').trim();
   if (mode?.startsWith('list-')) return ceacListValue(value, mode, part, field);
+  if (mode === 'social-additional-flag') return ceacSocialAdditionalEntries(value).length ? 'Y' : 'N';
   if (mode === 'has-countries') return ceacNo(value) ? 'N' : ceacListItems(value, 'list-country').length ? 'Y' : '';
   if (mode === 'sevis') return value.replace(/\s+/g, '').toUpperCase();
   if (mode === 'occupation') return occupationChoice(value, field);
@@ -761,7 +764,11 @@ const questionnaireModeHints = {
   'list-language': 'Список разбивается на отдельные языки. Для каждого используется английское название. Сверьте количество в комментарии.',
   'list-phone': 'Каждый номер переносится отдельно. Пробелы, скобки и дефисы удаляются, начальный + сохраняется.',
   'list-email': 'Каждый распознанный адрес переносится в отдельную строку.',
-  'list-social-handle': 'В строку переносится ссылка на профиль. У ссылок Instagram удаляются параметры после знака вопроса.',
+  'list-social-handle': 'В строку переносится ссылка на профиль: трекинговые параметры и якорь отбрасываются.',
+  'list-social-platform': 'Платформа из списка DS-160. Ссылки на соцсети вне списка переносятся в блок Additional Social Media.',
+  'list-social-additional-platform': 'Адрес соцсети до первого слэша после домена: https://example.com/.',
+  'list-social-additional-handle': 'Полная ссылка на профиль без хвоста после знака вопроса.',
+  'social-additional-flag': 'Yes, если в ответе есть ссылки на соцсети, которых нет в списке DS-160.',
   occupation: 'Краткий ответ сопоставляется с категорией DS-160. Если категория по описанию не определяется, выбирается Other и заполняется пояснение.',
   'occupation-explanation': 'При Other здесь используется описание текущей деятельности из опросника. Для поля на английском применяется перевод.',
   'security-answer': 'Явный «Да» или «Нет» переносится в список DS-160. Пустой ответ без пояснения даёт No. Уточнения отображаются справа.',
@@ -1603,7 +1610,7 @@ function ceacListItems(value, mode, field = {}) {
 
 // Соцсети: разбор ответа 5.7.1, проверка ссылок и сборка полной ссылки для DS-160.
 const ceacSocialPlatforms = {
-  'instagram.com': 'INST', 'facebook.com': 'FCBK', 'fb.com': 'FCBK', 'vk.com': 'VKON', 'vkontakte.ru': 'VKON',
+  'instagram.com': 'INST', 'facebook.com': 'FCBK', 'fb.com': 'FCBK', 'vk.com': 'VKON', 'vk.ru': 'VKON', 'vkontakte.ru': 'VKON',
   'youtube.com': 'YTUB', 'twitter.com': 'TWIT', 'x.com': 'TWIT', 'linkedin.com': 'LINK', 'reddit.com': 'RDDT',
   'pinterest.com': 'PTST', 'tumblr.com': 'TUMB', 'myspace.com': 'MYSP', 'flickr.com': 'FLKR', 'ask.fm': 'ASKF',
   'douban.com': 'DUBN', 'twoo.com': 'TWOO', 'vine.co': 'VINE', 'youku.com': 'YUKU', 'weibo.com': 'SWBO',
@@ -1675,24 +1682,34 @@ function ceacSocialProfileHandle(platform, pathname) {
   return pathname.match(pattern)?.[1] || '';
 }
 
+// Путь профиля: у платформ с одним сегментом хвост после первого сегмента обрезается.
+function ceacSocialProfilePathname(platform, pathname) {
+  if (ownChoice(ceacSocialProfilePath, platform) || platform === 'YTUB') return pathname;
+  const segments = String(pathname || '').split('/').filter(Boolean);
+  return segments.length > 1 ? '/' + segments[0] : pathname;
+}
+
 function ceacSocialLinkEntry(token) {
-  const entry = { token, kind: 'link', platform: '', handle: '', link: '', pathname: '', post: '' };
+  const entry = { token, kind: 'link', platform: '', handle: '', link: '', pathname: '', post: '', host: '', trimmed: false };
   let url;
   try { url = new URL(/^https?:\/\//i.test(token) ? token : 'https://' + token); } catch { return entry; }
   if (!/^https?:$/.test(url.protocol)) return entry;
+  entry.host = url.host;
   entry.pathname = url.pathname;
   entry.post = ceacSocialPostSegment(url.pathname);
   entry.platform = ownChoice(ceacSocialPlatforms, url.hostname.replace(/^(?:www|m)\./, '')) || '';
-  entry.handle = entry.platform && !entry.post ? ceacSocialProfileHandle(entry.platform, url.pathname) : '';
+  const pathname = entry.platform && !entry.post ? ceacSocialProfilePathname(entry.platform, url.pathname) : '';
+  entry.trimmed = Boolean(pathname) && pathname !== url.pathname;
+  entry.handle = pathname ? ceacSocialProfileHandle(entry.platform, pathname) : '';
   // В DS-160 нужен адрес страницы профиля: без трекинговых параметров и без лишних слэшей.
-  entry.link = entry.handle ? 'https://' + url.host + url.pathname.replace(/\/+$/, '') : '';
+  entry.link = entry.handle ? 'https://' + url.host + pathname.replace(/\/+$/, '') : '';
   return entry;
 }
 
 // Разбор ответа 5.7.1. Позиции сохраняются: нераспознанные фрагменты дают запись без аккаунта.
 function ceacSocialParse(value, platformCodes) {
   const codes = platformCodes ?? ceacSocialPlatformCodes(sourceQuestionnaireAnswer({}, '5.7', questionnaireEntries));
-  const blank = (token, kind) => ({ token, kind, platform: '', handle: '', link: '', pathname: '', post: '' });
+  const blank = (token, kind) => ({ token, kind, platform: '', handle: '', link: '', pathname: '', post: '', host: '', trimmed: false });
   const entries = String(value || '').trim().split(/[\s,;]+/).filter(Boolean)
     .filter((token) => !ceacEmpty(token) && !ceacNA(token) && !ceacNo(token) && !ceacSocialSkip.test(token))
     .map((token) => ceacSocialLinkLike(token) ? ceacSocialLinkEntry(token)
@@ -1714,6 +1731,30 @@ function ceacSocialParse(value, platformCodes) {
 function ceacSocialAccounts(value, platformCodes) {
   return ceacSocialParse(value, platformCodes).map((entry) => entry.account
     ? { platform: entry.platform, handle: entry.handle, url: entry.token, link: entry.link } : null);
+}
+
+// Основной список DS-160: платформа есть в списке анкеты. Ссылки на соцсети вне списка сюда не попадают.
+const ceacSocialMainEntries = (value, platformCodes) => ceacSocialParse(value, platformCodes)
+  .filter((entry) => !(entry.kind === 'link' && !entry.platform));
+// Блок Additional Social Media: ссылки на соцсети, которых нет в списке DS-160.
+const ceacSocialAdditionalEntries = (value, platformCodes) => ceacSocialParse(value, platformCodes)
+  .filter((entry) => entry.kind === 'link' && !entry.platform);
+function ceacSocialMainAccounts(value, platformCodes) {
+  return ceacSocialMainEntries(value, platformCodes).map((entry) => entry.account
+    ? { platform: entry.platform, handle: entry.handle, url: entry.token, link: entry.link } : null);
+}
+// Платформа для блока Additional: адрес до первого слэша после домена.
+function ceacSocialAdditionalPlatform(token) {
+  try {
+    const url = new URL(/^https?:\/\//i.test(token) ? token : 'https://' + token);
+    return /^https?:$/.test(url.protocol) ? url.protocol + '//' + url.host + '/' : '';
+  } catch { return ''; }
+}
+// Идентификатор для блока Additional: полная ссылка без хвоста после знака вопроса.
+function ceacSocialAdditionalHandle(token) {
+  const text = String(token || '').trim();
+  const cut = text.indexOf('?');
+  return cut === -1 ? text : text.slice(0, cut);
 }
 
 // Полная ссылка для одного значения — в том числе для ручной правки строки идентификатора.
@@ -1746,17 +1787,28 @@ function ceacSocialEntryComments(entry) {
   } else if (entry.post) {
     comments.push('Ссылка ведёт на ' + entry.post + ', а не на страницу профиля — укажите ссылку на профиль.');
   } else if (!entry.platform) {
-    comments.push('Соцсеть по ссылке не входит в список DS-160 — укажите её в блоке Additional Social Media.');
+    comments.push('Соцсеть по ссылке не входит в список DS-160 — ссылка перенесена в блок Additional Social Media.');
+    if (/(?:^|\.)(?:ok\.ru|odnoklassniki\.ru)$/i.test(String(entry.host || ''))) {
+      comments.push('Одноклассники: проверьте, что в Additional Social Media Handle указана полная ссылка на профиль.');
+    }
   } else if (!entry.account) {
     comments.push('Ссылка не похожа на страницу профиля — проверьте адрес.');
   }
+  if (entry.trimmed) comments.push('Хвост ссылки после первого сегмента обрезан — оставлен адрес профиля.');
   return comments;
 }
 
 function ceacListValue(value, mode, index, field) {
-  if (mode.startsWith('list-social-')) {
-    const account = ceacSocialAccounts(value)[index];
+  if (mode === 'list-social-platform' || mode === 'list-social-handle') {
+    const account = ceacSocialMainAccounts(value)[index];
     return (mode === 'list-social-handle' ? account?.link : account?.platform) || '';
+  }
+  if (mode === 'list-social-additional-platform') {
+    return ceacSocialAdditionalPlatform(ceacSocialAdditionalEntries(value)[index]?.token);
+  }
+  if (mode === 'list-social-additional-handle') {
+    const link = ceacSocialAdditionalHandle(ceacSocialAdditionalEntries(value)[index]?.token);
+    return field?.maxLength > 0 && link.length > field.maxLength ? '' : link;
   }
   const item = ceacListItems(value, mode, field)[index] || '';
   if (mode === 'list-phone') return ceacPhoneCandidate(item);
@@ -2026,7 +2078,7 @@ function reviewCeacConflicts(byPage, contexts, mark, check, source) {
         || prefix === 'dtlAddEmail' && at(6, 'rblAddEmail') !== 'Y') continue;
     const group = byPage.get(rank);
     const control = [...(group?.keys() || [])].find((item) => item.startsWith(prefix + '/'));
-    const items = mode === 'social' ? ceacSocialAccounts(source(ref)) : ceacListItems(source(ref), mode, group?.get(control));
+    const items = mode === 'social' ? ceacSocialMainAccounts(source(ref)) : ceacListItems(source(ref), mode, group?.get(control));
     const count = items.filter(Boolean).length;
     if (mode === 'list-phone' && items.some((item) => !ceacPhoneCandidate(item)) || mode === 'list-email'
         && items.some((_, index) => !ceacListValue(source(ref), mode, index))) {
@@ -2037,6 +2089,12 @@ function reviewCeacConflicts(byPage, contexts, mark, check, source) {
       check('Повторяющиеся записи', 'В опроснике ' + count + ' записей. В схеме подготовлено ' + ceacRepeatCounts[prefix] + '. Сверьте оставшиеся записи в CEAC.',
         [ref], control ? rank + '|' + control : undefined);
     }
+  }
+  const additionalSocial = ceacSocialAdditionalEntries(source('5.7.1'));
+  if (additionalSocial.length > ceacRepeatCounts.dtlAddSocial) {
+    const control = [...(byPage.get(6)?.keys() || [])].find((item) => item.startsWith('dtlAddSocial/'));
+    check('Повторяющиеся записи', 'В опроснике ' + additionalSocial.length + ' записей. В схеме подготовлено '
+      + ceacRepeatCounts.dtlAddSocial + '. Сверьте оставшиеся записи в CEAC.', ['5.7.1'], control ? '6|' + control : undefined);
   }
 }
 

@@ -67,6 +67,10 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
   ]));
   reviewCeacConflicts(activeFields, reviewContexts, mark, (label, message, _refs, id) => mark(id, label, message), source);
 
+  const socialLinksAnswer = source('5.7.1');
+  const socialMoved = !ceacSocialMainEntries(socialLinksAnswer).length
+    && ceacSocialAdditionalEntries(socialLinksAnswer).length > 0;
+
   for (const [rank, items] of rows) {
     for (const [control, item] of items) {
       const { field, match, rule, value } = item;
@@ -84,7 +88,8 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
           activityNotes.push('Сверьте дату начала текущей деятельности в опроснике. Нужна действительная дата.');
         } else add(rank, control, 'Сверьте дату в опроснике. Ожидается действительная календарная дата.', unanswered);
       } else if (unanswered
-          && !['tbxCURR_MONTHLY_SALARY', 'tbxExplainOtherPresentOccupation', 'tbxPREV_VISA_REFUSED_EXPL', 'ddlPayerRelationship'].includes(control)) {
+          && !['tbxCURR_MONTHLY_SALARY', 'tbxExplainOtherPresentOccupation', 'tbxPREV_VISA_REFUSED_EXPL', 'ddlPayerRelationship'].includes(control)
+          && !(socialMoved && /\/ddlSocialMedia$/.test(control))) {
         const onlyCountry = control === 'tbxPPT_ISSUED_IN_CITY' && raw.some((answer) => {
           const { country, city } = passportIssuancePlace(answer);
           return country && !city;
@@ -187,11 +192,15 @@ export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, ad
     missing(5, 'tbxPREV_VISA_REFUSED_EXPL', 'Уточните дату, страну и категорию визы либо обстоятельства отказа во въезде.');
   }
   const socialDeclaration = source('5.7');
+  const socialLinks = source('5.7.1');
+  const socialFilled = at(6, 'dtlSocial/ctl00/tbxSocialMediaIdent') || at(6, 'dtlAddSocial/ctl00/tbxAddSocialHand');
+  const socialAnchor = rows.get(6)?.has('dtlSocial/ctl00/ddlSocialMedia') ? 'dtlSocial/ctl00/ddlSocialMedia'
+    : rows.get(6)?.has('dtlAddSocial/ctl00/tbxAddSocialPlat') ? 'dtlAddSocial/ctl00/tbxAddSocialPlat' : '';
   if (!ceacEmpty(socialDeclaration) && !ceacNo(socialDeclaration) && !ceacNA(socialDeclaration)
-      && !at(6, 'dtlSocial/ctl00/tbxSocialMediaIdent')) {
-    add(6, 'dtlSocial/ctl00/ddlSocialMedia', 'В опроснике указаны соцсети. Уточните профили и ссылки.');
-  } else if (ceacNo(socialDeclaration) && at(6, 'dtlSocial/ctl00/tbxSocialMediaIdent')) {
-    add(6, 'dtlSocial/ctl00/ddlSocialMedia', 'В опроснике одновременно указано отсутствие соцсетей и есть ссылка. Сверьте ответ.');
+      && !socialFilled && ceacEmpty(socialLinks)) {
+    add(6, socialAnchor, 'В опроснике указаны соцсети. Уточните профили и ссылки.');
+  } else if (ceacNo(socialDeclaration) && socialFilled) {
+    add(6, socialAnchor, 'В опроснике одновременно указано отсутствие соцсетей и есть ссылка. Сверьте ответ.');
   }
   if (at(2, 'rblPermResOtherCntryInd') === 'Y' && /(?:^|\W)ВНЖ(?:$|\W)|временн/iu.test(source('2.4.1'))) {
     add(2, 'rblPermResOtherCntryInd', 'Уточните, является ли разрешение на проживание постоянным.');
