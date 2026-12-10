@@ -252,6 +252,7 @@ function reviewAddressLines(rows, add) {
     for (const [control, { value }] of items) {
       const line = control.match(ds160StreetLine)?.[1];
       if (!line || ceacEmpty(value)) continue;
+      if (line === '1' && !/\d/u.test(value)) add(rank, control, 'В Line 1 нет номера дома. Проверьте адрес.');
       const words = addressWords(value);
       addresses.set(control, words);
       const repeats = [...words.values()].filter(({ count }) => count > 1);
