@@ -46,6 +46,15 @@ function optionalBlankComment(field, control) {
     || /(?:StateProvince|_PROVINCE|POSTAL_CD|PostalZIPCode|ZIPCode|ADDR_LN2|StreetAddress2|Addr2)$/i.test(control);
 }
 
+function currentWorkAgeComment(birth, start, occupation, employer, salary) {
+  if (!birth || !start) return '';
+  const school = /\b(?:school|college|university|academy|institute|lyceum|gymnasium|shkola|universitet|akademiya|institut|litsey|gimnaziya|kolledzh|tekhnikum|uchilishche)\b|(?:^|[^\p{L}])(?:школ|лице[йя]|гимнази|колледж|техникум|училищ|университет|академи|институт)/iu;
+  const paidWork = Number(monthlyIncomeAmount(salary)) > 0;
+  if (!paidWork && (occupation === 'S' || school.test(employer))) return '';
+  if (start.latest >= shiftCalendarMonths(birth.earliest, 16 * 12)) return '';
+  return 'Текущая работа началась до 16-летия. Сверьте дату начала работы и дату рождения; уточните, не указана ли вместо работы учёба.';
+}
+
 export function reviewQuestionnaire(rows, contexts, state, entries, i20Match, add, refresh) {
   const at = (rank, key) => rows.get(rank)?.get(key)?.value?.trim() || '';
   const source = (ref) => sourceQuestionnaireAnswer(state, ref, entries);
@@ -335,6 +344,11 @@ function reviewPeriods(rows, at, source, i20Match, add, isUnder14 = false) {
     return { start, end };
   };
   const passport = compare(7, 'PPT_ISSUED', 'PPT_EXPIRE', 'Дата окончания должна быть позже даты выдачи.', true);
+  const currentWorkStart = period(12, 'EmpDateFrom');
+  const currentWorkAgeNote = currentWorkAgeComment(period(1, 'DOB'), currentWorkStart, occupation,
+    at(12, 'tbxEmpSchName') + ' ' + source('11.2'),
+    salaryItem?.manual ? at(12, 'tbxCURR_MONTHLY_SALARY') : at(12, 'tbxCURR_MONTHLY_SALARY') || salary);
+  if (currentWorkAgeNote) add(12, currentWorkStart.date.control, currentWorkAgeNote);
   add(7, 'tbxPPT_NUM', passportNumberFormatComment(at(7, 'tbxPPT_NUM'), at(7, 'ddlPPT_ISSUED_CNTRY'),
     passport.start?.date.timestamp, passport.end?.date.timestamp));
   const today = new Date();
