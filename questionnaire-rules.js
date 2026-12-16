@@ -2729,6 +2729,7 @@ const employerCityAdjective = new RegExp(
 function englishEmployerName(value) {
   const limited = /(?<![\p{L}\p{N}])(?:ООО|общество\s+с\s+ограниченной\s+ответственностью)(?![\p{L}\p{N}])/iu.test(value);
   const translated = value
+    .replace(/(?<![\p{L}\p{N}])самозанят(?:ый|ая)(?![\p{L}\p{N}])/giu, 'Self-Employed')
     .replace(/(?<![\p{L}\p{N}])(?:общество\s+с\s+ограниченной\s+ответственностью|ООО)(?![\p{L}\p{N}])/giu, '')
     .replace(/(?<![\p{L}\p{N}])публичное\s+акционерное\s+общество(?![\p{L}\p{N}])/giu, 'PJSC')
     .replace(/(?<![\p{L}\p{N}])(?:IP|ИП|ОАО|ЗАО|ПАО)(?![\p{L}\p{N}])/giu,
@@ -2780,6 +2781,10 @@ function questionnaireTextValue(field, binding, source, state) {
   const streetLine = control.match(ds160StreetLine)?.[1];
   const province = ds160ProvinceField.test(control) || /state\s*\/\s*province/i.test(field.title || '');
   const currentSchool = isCurrentSchoolName(control, source, state);
+  if (currentSchool || /(?:^|\/)(?:tbxSchoolName|tbxInstitutionName)$/i.test(control)) {
+    source = source.replace(/(?<![\p{L}\p{N}])им(?:\.(?=\s|\p{L}|$)|(?=\s|$))/giu, 'named after ')
+      .replace(/\s+/g, ' ').trim();
+  }
   const employerName = !currentSchool && /(?:^|\/)(?:tbEmployerName|tbxEmpSchName)(?:_\d+)?$/i.test(control);
   const employerText = employerName ? englishEmployerName(source) : source;
   const untranslatedLanguage = binding?.mode === 'list-language' && /(?:(?!\p{Script=Latin})\p{L})/u.test(source);
