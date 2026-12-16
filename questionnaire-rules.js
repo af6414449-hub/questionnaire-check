@@ -2744,8 +2744,16 @@ function isCurrentSchoolName(control, value, state) {
       value + ' ' + sourceQuestionnaireAnswer(state, '11.1'));
 }
 
+const questionnaireMilitaryField = /(?:^|\/)tbxMILITARY_SVC_(BRANCH|RANK|SPECIALTY)$/i;
+const questionnaireMilitaryTerms = {
+  BRANCH: { 'росгвардия': 'NATIONAL GUARD', 'национальная гвардия': 'NATIONAL GUARD' },
+  RANK: { 'рядовой': 'PRIVATE' },
+  SPECIALTY: { 'стрелок': 'RIFLEMAN' },
+};
+
 function prefersQuestionnaireTranslation(field, value, control, currentSchool) {
   if (!/[а-яё]/i.test(value)) return false;
+  if (questionnaireMilitaryField.test(control)) return true;
   const longText = /schoolname|institutionname|jobtitle|otheroccupation|duties|explain|_expl|comment|remark|description|st_province|addr_state|issued_in_state|state\/?province|\bother\b/i.test(`${control} ${field.title || ''}`);
   return field.type === 'textarea' || field.type === 'text' && (/CourseOfStudy$/i.test(control) || currentSchool || longText);
 }
@@ -2756,6 +2764,9 @@ function questionnaireTextValue(field, binding, source, state) {
   const exact = ['passport-number', 'phone', 'national-id', 'ssn', 'driver-license', 'list-phone', 'list-email', 'list-social-handle'].includes(binding?.mode)
     || /email|(?:tel|phone|telecode|postal(?:_cd)?|zip(?:code)?|ssn|passport.*(?:no|num)|PPT_(?:BOOK_)?NUM|FULL_NAME_NATIVE|_ID)(?:_\d+)?$/i.test(control);
   if (!source || !ordinaryText || exact || field.options?.length) return { value: source };
+  const militaryPart = control.match(questionnaireMilitaryField)?.[1]?.toUpperCase();
+  const militaryTerm = questionnaireMilitaryTerms[militaryPart]?.[source.trim().toLowerCase().replace(/\s+/g, ' ')];
+  if (militaryTerm) return { value: militaryTerm, operation: 'translation' };
   if (/city$/i.test(control)) source = questionnaireCityParts(source).city;
   if (ds160ApartmentLines.has(control)) {
     const apartment = /^(?:Apt\.?\s+)?(\d+)$/i.exec(source.trim());

@@ -1,5 +1,5 @@
 const formatDate = new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC' });
-const kindLabels = { current: 'Текущая деятельность', work: 'Прошлая работа', education: 'Учёба', gap: 'Перерыв > 6 месяцев' };
+const kindLabels = { current: 'Текущая деятельность', work: 'Прошлая работа', education: 'Учёба', gap: 'Перерыв' };
 function durationText(start, end) {
   let months = (new Date(end).getUTCFullYear() - new Date(start).getUTCFullYear()) * 12
     + new Date(end).getUTCMonth() - new Date(start).getUTCMonth();
