@@ -345,9 +345,10 @@ function reviewPeriods(rows, at, source, i20Match, add, isUnder14 = false) {
   };
   const passport = compare(7, 'PPT_ISSUED', 'PPT_EXPIRE', 'Дата окончания должна быть позже даты выдачи.', true);
   const currentWorkStart = period(12, 'EmpDateFrom');
-  const currentWorkAgeNote = currentWorkAgeComment(period(1, 'DOB'), currentWorkStart, occupation,
+  const salaryItem = rows.get(12)?.get('tbxCURR_MONTHLY_SALARY');
+  const currentWorkAgeNote = currentWorkAgeComment(period(1, 'DOB'), currentWorkStart, at(12, 'ddlPresentOccupation'),
     at(12, 'tbxEmpSchName') + ' ' + source('11.2'),
-    salaryItem?.manual ? at(12, 'tbxCURR_MONTHLY_SALARY') : at(12, 'tbxCURR_MONTHLY_SALARY') || salary);
+    salaryItem?.manual ? at(12, 'tbxCURR_MONTHLY_SALARY') : at(12, 'tbxCURR_MONTHLY_SALARY') || source('11.6'));
   if (currentWorkAgeNote) add(12, currentWorkStart.date.control, currentWorkAgeNote);
   add(7, 'tbxPPT_NUM', passportNumberFormatComment(at(7, 'tbxPPT_NUM'), at(7, 'ddlPPT_ISSUED_CNTRY'),
     passport.start?.date.timestamp, passport.end?.date.timestamp));
